@@ -4,7 +4,7 @@
 
 X / Twitter 網頁版媒體下載工具，支援 Tampermonkey。提供貼近原生操作列的下載圖示，不含廣告、追蹤或第三方解析服務。
 
-## 安裝（本機驗收）
+## 安裝
 
 1. 開啟 Tampermonkey 管理面板，停用其他同類下載腳本。
 2. 開啟原本的 X Media Downloader，將 `XMediaDownloader.user.js` 全部內容覆蓋原有內容並儲存。若管理器因名稱改變建立新項目，停用舊項目，僅保留 v1.2.3。
