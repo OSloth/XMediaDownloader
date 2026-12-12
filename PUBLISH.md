@@ -2,13 +2,13 @@
 
 ## 發布前
 
-先完成實際 X 網頁測試。v1.2.9 已採用 `LICENSE` 所列的 X Media Downloader Personal Use License 1.0，作者懶斯；腳本內嵌完整條款。公開前確認實際有權授權的範圍、第三方授權及平台最新規則。不要宣稱為 OSI 開源授權。
+先完成實際 X 網頁測試。v1.4.0 已採用 `LICENSE` 所列的 X Media Downloader Personal Use License 1.0，作者懶斯；腳本內嵌完整條款。公開前確認實際有權授權的範圍、第三方授權及平台最新規則。不要宣稱為 OSI 開源授權。
 
 ## GitHub
 
 1. 前往 https://github.com/new，建立 Public repository，例如 `XMediaDownloader`。
-2. 上傳本資料夾內的檔案，包含測試及文件。不要上傳 ZIP、瀏覽器個資或登入資訊。預設分支採 `main`。
-3. 建立 Release / tag，例如 `v1.2.9`，保留版本歷史；未來先測試再更新 `@version`、CHANGELOG，提交至 main。
+2. 確認 Raw 安裝網址可匿名存取；Private 倉庫會導致安裝 HTTP 404。上傳本資料夾內的檔案，包含測試及文件。不要上傳 ZIP、瀏覽器個資或登入資訊。預設分支採 `main`。
+3. 建立 Release / tag，例如 `v1.4.0`，保留版本歷史；未來先測試再更新 `@version`、CHANGELOG，提交至 main。
 4. 在 Settings → Rules / Rulesets（依介面可見項目）限制主分支直接推送、強制推送及刪除，並啟用帳號雙重驗證。這不會阻止別人 fork，會保護你的正式倉庫。
 
 ## Greasy Fork
@@ -16,7 +16,7 @@
 1. 登入 https://greasyfork.org/zh-TW，使用網站發布新腳本或匯入腳本的功能。
 2. 建議以 GitHub 的 Raw 腳本網址同步：`https://raw.githubusercontent.com/<GitHub帳號>/<倉庫>/main/XMediaDownloader.user.js`。這是模板，須換成自己的真實帳號/倉庫。
 3. 確認同步網址、腳本名稱、描述、授權、版本與執行網站，提交；可先手動同步確認，再依 Greasy Fork 提供的 webhook 設定說明連動 GitHub Push。
-4. 可在建立倉庫後補上指向自己 GitHub 的 `@homepageURL` 與 `@supportURL`。不使用第三方更新網址。確認 Greasy Fork 安裝時產生的更新來源指向自己的發布頁。
+4. 腳本已包含官方 GitHub 的 `@homepageURL` 與 `@supportURL`。不使用第三方更新網址。確認 Greasy Fork 安裝時產生的更新來源指向自己的發布頁。
 5. 未來先更新 GitHub，完成同步後核對 Greasy Fork 的版本和原始碼；避免兩邊手動維護不同版本。
 
 ## 保護正式來源

@@ -145,7 +145,7 @@ class Browser(unittest.TestCase):
         from PIL import Image, ImageSequence
         raw=self.page.evaluate("async()=>{const a=new Uint8Array(await gifBlob.arrayBuffer());return btoa(String.fromCharCode(...a))}")
         im=Image.open(io.BytesIO(base64.b64decode(raw)))
-        self.assertEqual(im.format,'GIF');self.assertEqual(im.size,(64,48));self.assertEqual(im.n_frames,10)
+        self.assertEqual(im.format,'GIF');self.assertEqual(im.size,(64,48));self.assertEqual(im.n_frames,25)
         self.assertEqual(im.info['loop'],0)
         frames=[f.convert('RGB').tobytes() for f in ImageSequence.Iterator(im)]
         self.assertGreater(len(set(frames)),1)
@@ -179,12 +179,12 @@ class Browser(unittest.TestCase):
     def test_gif_long_duration_user_choice(self):
         self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.install_mp4_fixture(fixture='gif_long_sample.mp4')
         messages=[];self.page.on('dialog',lambda d:(messages.append(d.message),d.accept()))
-        self.click('gif');self.page.wait_for_function('calls.length===1',timeout=25000)
+        self.click('gif');self.page.wait_for_function('calls.length===1',timeout=45000)
         self.assertIn('16.0 秒',messages[0]);self.assertTrue(self.page.evaluate('calls[0].name.endsWith(".gif")'))
         import base64,io
         from PIL import Image
         raw=self.page.evaluate("async()=>{const a=new Uint8Array(await gifBlob.arrayBuffer());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}")
-        self.assertEqual(Image.open(io.BytesIO(base64.b64decode(raw))).n_frames,160)
+        self.assertEqual(Image.open(io.BytesIO(base64.b64decode(raw))).n_frames,400)
     def test_gif_warning_setting_persist_reset_and_bypass(self):
         self.load(tweet(photos=0,video=True));g=vid();g['type']='animated_gif';self.ingest([g]);self.install_mp4_fixture(10*1024*1024)
         self.page.evaluate('menus["X Media Downloader：設定"]()');warn=self.page.locator('[data-xmd-field=gifWarn]');self.assertTrue(warn.is_checked());warn.uncheck();self.page.locator('[data-xmd-field=gifFormat]').select_option('gif');self.page.locator('[data-xmd-save]').click()
@@ -198,7 +198,7 @@ class Browser(unittest.TestCase):
     def test_download_menu_mixed_and_explicit_formats(self):
         self.load(tweet(video=True));self.ingest([vid()]);self.install_mp4_fixture()
         b=self.page.locator('[data-xmd-button]');before=b.evaluate('(e)=>[e.offsetWidth,e.offsetHeight]')
-        b.click();menu=self.page.locator('[data-xmd-download-menu]');self.assertEqual(menu.locator('button').all_text_contents(),['下載圖片及 MP4','下載圖片及轉存 GIF','設定','下載歷史']);self.assertEqual(self.page.evaluate('calls.length'),0)
+        b.click();menu=self.page.locator('[data-xmd-download-menu]');self.assertEqual(menu.locator('button').all_text_contents(),['下載圖片及 MP4','下載圖片及轉存 GIF','下載圖片及轉存 WebP','設定','下載歷史']);self.assertEqual(self.page.evaluate('calls.length'),0)
         self.assertEqual(b.evaluate('(e)=>[e.offsetWidth,e.offsetHeight]'),before);self.page.keyboard.press('Escape');self.assertEqual(menu.count(),0)
         self.click('gif');self.wait_calls(2);self.verify_gif();self.assertTrue(self.page.evaluate('calls.some(c=>c.name.endsWith(".gif"))&&calls.some(c=>c.name.endsWith(".png"))'));self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled')
         self.click('mp4');self.wait_calls(3);self.assertTrue(self.page.evaluate('calls[2].name.endsWith(".mp4")'));self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled')
@@ -216,8 +216,8 @@ class Browser(unittest.TestCase):
         self.page.evaluate("""()=>{window.stages=[];const old=GM_xmlhttpRequest;GM_xmlhttpRequest=o=>{if(!o.url.startsWith('https://video.twimg.com/'))return old(o);setTimeout(()=>o.onprogress({loaded:100,lengthComputable:false}),20);setTimeout(()=>o.onprogress({loaded:150,total:300,lengthComputable:true}),100);setTimeout(()=>old(o),300)};window.delay=500;new MutationObserver(()=>{const p=document.querySelector('[data-xmd-gif-progress]');if(p)stages.push([p.dataset.xmdGifStage,p.querySelector('progress').getAttribute('value'),p.querySelector('[data-xmd-gif-status]').textContent])}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true});menus['X Media Downloader：下載歷史']()}""")
         self.page.locator('[data-xmd-convert-gif]').click();self.page.wait_for_function('document.querySelector("[data-xmd-gif-progress] progress")?.value===50')
         self.assertEqual(self.page.locator('[data-xmd-panel] [data-xmd-gif-progress]').count(),1);self.assertEqual(self.page.locator('[data-xmd-gif-progress]').evaluate('(e)=>getComputedStyle(e).position'),'fixed')
-        self.page.get_by_role('button',name='關閉').click();self.page.wait_for_function('document.querySelector("[data-xmd-gif-progress]")?.parentNode===document.body');self.wait_calls(2);self.verify_gif();self.page.wait_for_function('!document.querySelector("[data-xmd-gif-progress]")');stages=self.page.evaluate('stages')
-        self.assertTrue(any(a=='source' and b is None and 'MiB' in c for a,b,c in stages));self.assertTrue(any(a=='source' and b=='50' for a,b,c in stages));self.assertTrue(any(a=='encode' and b=='100' and '10 / 10' in c for a,b,c in stages));self.assertTrue(any(a=='save' and b is None for a,b,c in stages))
+        self.page.mouse.click(1,1);self.page.wait_for_function('document.querySelector("[data-xmd-gif-progress]")?.parentNode===document.body');self.wait_calls(2);self.verify_gif();self.page.wait_for_function('!document.querySelector("[data-xmd-gif-progress]")');stages=self.page.evaluate('stages')
+        self.assertTrue(any(a=='source' and b is None and 'MiB' in c for a,b,c in stages));self.assertTrue(any(a=='source' and b=='50' for a,b,c in stages));self.assertTrue(any(a=='encode' and b=='100' and '25 / 25' in c for a,b,c in stages));self.assertTrue(any(a=='save' and b is None for a,b,c in stages))
     def test_gif_progress_cleanup_on_failure(self):
         self.load(tweet(photos=0,video=True));g=vid();g['type']='animated_gif';self.ingest([g]);self.page.evaluate('store["xmd.settings.v1"]={gifFormat:"gif"}');self.click();self.page.wait_for_selector('[data-xmd-gif-progress]');self.page.wait_for_function('document.querySelector("[data-xmd-toast]")?.textContent.includes("無法取得 GIF")');self.assertEqual(self.page.locator('[data-xmd-gif-progress]').count(),0);self.assertEqual(self.page.evaluate('calls.length'),0)
     def test_gif_cross_realm_blob(self):
@@ -250,4 +250,62 @@ class Browser(unittest.TestCase):
         menu=self.page.locator('[data-xmd-download-menu]');self.assertEqual(menu.locator('button').all_text_contents(),['下載圖片','設定','下載歷史']);menu.locator('[data-xmd-menu-action=settings]').click()
         self.assertTrue(self.page.locator('[data-xmd-field=file]').is_visible());self.page.get_by_role('button',name='關閉').click();b.click();menu.locator('[data-xmd-menu-action=history]').click();self.assertTrue(self.page.locator('[data-xmd-search]').is_visible());self.page.get_by_role('button',name='關閉').click();self.assertEqual(self.page.evaluate('calls.length'),0)
         self.load(tweet(photos=0,video=True));self.ingest([vid()]);b.click();menu.locator('[data-xmd-menu-action=settings]').click();self.assertTrue(self.page.locator('[data-xmd-field=file]').is_visible())
+    def test_gif_adaptive_quality_and_timing(self):
+        import base64,io
+        from PIL import Image,ImageSequence
+        self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.install_mp4_fixture(fixture='gif_quality_sample.mp4')
+        self.click('gif');self.page.wait_for_function('calls.length===1',timeout=30000)
+        raw=self.page.evaluate("async()=>{const a=new Uint8Array(await gifBlob.arrayBuffer());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}")
+        im=Image.open(io.BytesIO(base64.b64decode(raw)));self.assertEqual(im.size,(720,360));self.assertEqual(im.n_frames,13)
+        first=im.convert('RGB');palette_blue={b for r,g,b in first.getdata()};self.assertGreater(len(palette_blue),20)
+        # 合成圖中央顏色約為 (127,117,120)；舊固定色盤會出現明顯色差。
+        self.assertTrue(all(abs(a-b)<20 for a,b in zip(first.getpixel((360,180)),(127,117,120))))
+        total=sum(f.info['duration'] for f in ImageSequence.Iterator(im));self.assertEqual(total,500)
+        self.assertEqual(im.info['loop'],0)
+    def test_gif_profile_persist_and_reset(self):
+        self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.install_mp4_fixture()
+        self.page.evaluate('menus["X Media Downloader：設定"]()');side=self.page.locator('[data-xmd-field=gifSide]');fps=self.page.locator('[data-xmd-field=gifFPS]')
+        self.assertEqual(side.input_value(),'720');self.assertEqual(fps.input_value(),'25');side.select_option('original');fps.select_option('30');self.page.locator('[data-xmd-save]').click()
+        self.page.evaluate('menus["X Media Downloader：設定"]()');self.assertEqual(side.input_value(),'original');self.assertEqual(fps.input_value(),'30');self.page.get_by_role('button',name='恢復預設').click();self.assertEqual(side.input_value(),'720');self.assertEqual(fps.input_value(),'25');self.page.get_by_role('button',name='關閉').click()
+        self.click('gif');self.wait_calls(1)
+        import base64,io
+        from PIL import Image,ImageSequence
+        raw=self.page.evaluate("async()=>{const a=new Uint8Array(await gifBlob.arrayBuffer());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}")
+        im=Image.open(io.BytesIO(base64.b64decode(raw)));self.assertEqual(im.n_frames,30);self.assertEqual(sum(f.info['duration'] for f in ImageSequence.Iterator(im)),1000)
+    def test_panel_click_outside(self):
+        self.load(tweet());self.page.evaluate('menus["X Media Downloader：設定"]()')
+        panel=self.page.locator('[data-xmd-panel]');r=panel.bounding_box()
+        self.page.mouse.click(r['x']+5,r['y']+5);self.assertTrue(panel.is_visible())
+        self.page.mouse.click(1,1);panel.wait_for(state='detached')
+        self.page.evaluate('menus["X Media Downloader：下載歷史"]()');self.assertTrue(panel.is_visible())
+        self.page.mouse.click(1,1);panel.wait_for(state='detached')
+        self.page.evaluate('menus["X Media Downloader：設定"]()');self.page.get_by_role('button',name='關閉').click();panel.wait_for(state='detached')
+    def verify_webp(self, frames=25, size=(64,48), duration=1000):
+        import base64,io
+        from PIL import Image
+        raw=self.page.evaluate("async()=>{const a=new Uint8Array(await gifBlob.arrayBuffer());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}")
+        im=Image.open(io.BytesIO(base64.b64decode(raw)))
+        self.assertEqual(im.format,'WEBP');self.assertEqual(im.n_frames,frames);self.assertEqual(im.size,size);self.assertEqual(im.info['loop'],0)
+        times=[];pixels=[]
+        for i in range(im.n_frames):
+            im.seek(i);im.load();times.append(im.info['duration']);pixels.append(im.convert('RGB').tobytes())
+        self.assertEqual(sum(times),duration);self.assertGreater(len(set(pixels)),1)
+        return im
+    def test_webp_menu_history_and_redownload(self):
+        self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.install_mp4_fixture()
+        self.click();self.wait_calls(1);self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled')
+        self.click('gif');self.wait_calls(2);self.verify_gif();self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled')
+        self.click('webp');self.wait_calls(3);self.verify_webp();self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled')
+        self.assertTrue(self.page.evaluate('calls[2].name.endsWith(".webp")'));self.click('webp');self.page.wait_for_function('document.querySelector("[data-xmd-button]").dataset.xmdState==="skipped"');self.assertEqual(self.page.evaluate('calls.length'),3)
+        self.page.evaluate('menus["X Media Downloader：下載歷史"]()');self.assertEqual(self.page.locator('[data-xmd-record]').count(),3)
+        self.page.locator('[data-xmd-record]').filter(has_text='.webp').locator('[data-xmd-redownload]').click();self.wait_calls(4);self.verify_webp()
+    def test_webp_history_conversion_quality(self):
+        self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.install_mp4_fixture(fixture='gif_quality_sample.mp4')
+        self.click();self.wait_calls(1);self.page.wait_for_function('Object.keys(store).some(k=>k.startsWith("xmd.history"))')
+        self.page.evaluate('menus["X Media Downloader：下載歷史"]()');self.page.locator('[data-xmd-convert-webp]').click();self.page.wait_for_function('calls.length===2',timeout=30000)
+        im=self.verify_webp(13,(720,360),500);im.seek(0);first=im.convert('RGB');self.assertGreater(len(set(first.getdata())),256)
+        self.page.wait_for_function('document.querySelector("[data-xmd-history-status]").textContent.includes("WebP 轉存完成")')
+    def test_webp_preference(self):
+        self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.page.evaluate('menus["X Media Downloader：設定"]()');self.page.locator('[data-xmd-field=gifFormat]').select_option('webp');self.page.locator('[data-xmd-save]').click();self.page.locator('[data-xmd-button]').click()
+        self.assertEqual(self.page.locator('[data-xmd-download-menu] button').first.inner_text(),'轉存 WebP')
 if __name__=='__main__':unittest.main(verbosity=2)
