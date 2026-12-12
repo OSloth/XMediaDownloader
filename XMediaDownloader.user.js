@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Media Downloader
 // @namespace    urn:local:x-media-downloader
-// @version      1.4.0
+// @version      1.4.1
 // @description  一鍵下載 X/Twitter 原尺寸圖片、影片、GIF 與動態 WebP；無廣告、無第三方下載服務。
 // @author       懶斯
 // @homepageURL  https://github.com/OSloth/XMediaDownloader
@@ -289,25 +289,41 @@ Copyright (c) 2026 懶斯
         return pendingPublic.get(id);
     }
     // 解析現有資料是同步操作。已知媒體直接提交，不等待缺少的影片。
-    function resolveLocal(root, info, prepared) {
+    // API 無網址時仍保留媒體 ID；封面 ID 與已知來源可用於精確合併。
+    function unresolvedIdentity(item) {
+        const key = /^video:([\w-]+)$/.exec(item.key || '')?.[1];
+        const poster = safeURL(item.poster, ['pbs.twimg.com'])?.pathname || '';
+        const id = poster.match(/^\/(?:ext_tw_video_thumb|amplify_video_thumb)\/(\d+)\//)?.[1]
+            || poster.match(/^\/tweet_video_thumb\/([\w-]+)(?:\.|$)/)?.[1];
+        return id ? 'video:' + id : key ? 'video:' + key : item.key;
+    }
+    function resolveLocal(root, info, prepared, saved = []) {
         const dom = prepared?.id === info.id ? prepared.dom : domMedia(root, info);
         const api = cache.get(info.id) || [];
         const apiVideos = api.filter(m => m.type !== 'photo');
-        const ready = [...apiVideos.filter(m => m.url).reduce((map, m) => {
-            const key = videoIdentity(m);
-            if (!map.has(key) || map.get(key).quality < m.quality) map.set(key, m);
-            return map;
-        }, new Map()).values()];
+        const ready = new Map();
         const domVideos = uniqueURLs(dom.filter(m => m.type !== 'photo'));
-        // API 已有最高品質時優先使用；沒有 API MP4 時直接採用 DOM MP4。
-        // 部分 API 媒體缺失時不盲目加入不同品質的同一支影片。
-        const videos = ready.length ? ready.map(item => {
-            // API 缺少封面時，只使用同一影片的 DOM 封面。
-            const match = domVideos.find(m => videoIdentity(m) === videoIdentity(item) && thumbnailURL(m.poster));
-            return thumbnailURL(item.poster) || !match ? item : {...item, poster:match.poster};
-        }) : domVideos;
+        // 同一影片的不同畫質只算一次；DOM 來源須與已知 API 身分相符，
+        // API 尚無任何可用來源時才採用 DOM 的可播放網址。
+        const aliases = new Map(apiVideos.filter(m => m.url).map(m => [unresolvedIdentity(m), videoIdentity(m)]));
+        const known = new Set(apiVideos.map(m => m.url ? videoIdentity(m) : aliases.get(unresolvedIdentity(m)) || unresolvedIdentity(m)));
+        for (const item of [...apiVideos.filter(m => m.url), ...domVideos.filter(m => !apiVideos.some(a => a.url) || known.has(videoIdentity(m)))]) {
+            const key = videoIdentity(item), old = ready.get(key);
+            if (!old || old.quality < item.quality) ready.set(key, {...item,poster:item.poster || old?.poster});
+            else if (!old.poster && item.poster) ready.set(key,{...old,poster:item.poster});
+        }
+        // 只在缺少來源時讀取同一推文的成功歷史；不得把其他推文或不同影片混入。
+        const expected = Math.max(known.size, (prepared?.id === info.id ? prepared.video : hasVideo(root)) ? 1 : 0, domVideos.length, ready.size);
+        for (const item of saved) {
+            // 無 API 身分時，僅在同一推文只有一個可辨識的歷史影片時採用。
+            if (!known.size && saved.length !== 1) break;
+            if (ready.size >= expected) break;
+            const key = videoIdentity(item);
+            if (ready.has(key) || (known.size && !known.has(key))) continue;
+            ready.set(key,item);
+        }
+        const videos = [...ready.values()];
         const images = api.some(m => m.type === 'photo') ? api.filter(m => m.type === 'photo') : dom.filter(m => m.type === 'photo');
-        const expected = Math.max(new Set(apiVideos.map(m => m.url ? videoIdentity(m) : m.key)).size, (prepared?.id === info.id ? prepared.video : hasVideo(root)) ? 1 : 0, domVideos.length);
         return { items: uniqueURLs([...images, ...videos]), missing: Math.max(0, expected - videos.length), videoCount: videos.length };
     }
     // 辨識不同位元率但屬於同一影片的 CDN 路徑，避免備援重複下載。
@@ -334,6 +350,20 @@ Copyright (c) 2026 懶斯
     function getRecord(key) { return GM_getValue(key, null); }
     function records() {
         return GM_listValues().filter(k => k.startsWith(HISTORY)).map(k => ({ key: k, ...getRecord(k) })).filter(r => r.savedAt).sort((a,b) => b.savedAt.localeCompare(a.savedAt));
+    }
+    // 重用歷史來源，不要求先下載 MP4；GIF/WebP 紀錄也保存原 MP4 網址。
+    function savedVideoSources(id) {
+        const items = new Map();
+        for (const r of records()) {
+            if (r.tweetId !== id || !['video','gif'].includes(r.type)) continue;
+            const url = mp4(r.url);
+            if (!url) continue;
+            const item = {type:r.type,url,ext:'mp4',quality:0,poster:thumbnailURL(r.thumbnail)};
+            const key = videoIdentity(item);
+            if (key !== r.mediaId || items.has(key)) continue;
+            items.set(key,item);
+        }
+        return [...items.values()];
     }
     // 僅允許下載目錄內的相對路徑；保留 Unicode，清理 Windows 保留字與控制字元。
     const tokens = /\{(user|tweet_id|type|index|media_id|date|year|month|day)\}/g;
@@ -368,7 +398,7 @@ Copyright (c) 2026 懶斯
     }
     // 05a. 本機 GIF89a 編碼：逐幀自適應色盤、可變長度 LZW、循環播放。
     // 解析度及取樣幀率可由使用者決定；不限制來源大小、時長、輸出體積或總轉換時間。
-    const GIF_SIDES = ['480','720','1080','original'], GIF_FPS = ['10','15','20','25','30','50'];
+    const GIF_SIDES = ['480','720','1080','original'], GIF_FPS = ['10','15','20','25','30','50','60'];
     function gifProfile(cfg) {
         const side=GIF_SIDES.includes(String(cfg.gifSide))?String(cfg.gifSide):defaults.gifSide;
         const fps=GIF_FPS.includes(String(cfg.gifFPS))?Number(cfg.gifFPS):Number(defaults.gifFPS);
@@ -936,15 +966,17 @@ Copyright (c) 2026 懶斯
             const fresh = prepared?.id === info.id && scanTimer === null ? prepared : { id: info.id, dom: domMedia(root, info), video: hasVideo(root) };
             snapshots.set(root, fresh);
             let local = resolveLocal(root, info, snapshots.get(root));
+            if (local.missing) local = resolveLocal(root, info, fresh, savedVideoSources(info.id));
             timing.resolveMs = Math.round(now() - timing.start);
             submit(local.items);
             let missing = local.missing;
             if (missing) {
                 const t = now();
                 try {
-                    const fallback = await fallbackMedia(info.id);
+                    const fallback = await fallbackMedia(info.id).catch(() => []);
                     // 等待期間原生 API 可能已取得資料；仍以當前快取優先。
-                    local = resolveLocal(root, info, fresh);
+                    const latest = identify(root)?.id === info.id ? {id:info.id,dom:domMedia(root,info),video:hasVideo(root)} : fresh;
+                    local = resolveLocal(root, info, latest, savedVideoSources(info.id));
                     const localAdded = submit(local.items.filter(m => m.type !== 'photo'), missing);
                     missing -= localAdded;
                     if (missing && fallback.length) {
@@ -1337,7 +1369,7 @@ Copyright (c) 2026 懶斯
         // 只顯示計數，不包含推文、媒體網址或登入資料。
         const { start, ...last } = perf.last || {};
         const metrics = { ...counts, nativeButtons: document.querySelectorAll('[data-xmd-placement="native"]').length, queued: queue.length, active: perf.active, peak: perf.peak, ...last };
-        alert('X Media Downloader 1.4.0\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
+        alert('X Media Downloader 1.4.1\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
     });
     }
 })();

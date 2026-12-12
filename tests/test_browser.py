@@ -308,4 +308,28 @@ class Browser(unittest.TestCase):
     def test_webp_preference(self):
         self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.page.evaluate('menus["X Media Downloader：設定"]()');self.page.locator('[data-xmd-field=gifFormat]').select_option('webp');self.page.locator('[data-xmd-save]').click();self.page.locator('[data-xmd-button]').click()
         self.assertEqual(self.page.locator('[data-xmd-download-menu] button').first.inner_text(),'轉存 WebP')
+    def test_menu_conversion_reuses_exact_history(self):
+        self.load(tweet(photos=0,video=True));self.ingest([vid('777',False)]);self.install_mp4_fixture()
+        self.page.evaluate("""()=>{for(const [id,tid] of [['777','123'],['888','123'],['999','456']])store['xmd.history.v1.video%3A'+id]={user:'alice',tweetId:tid,type:'video',name:'old.mp4',savedAt:'2026-01-01T00:00:00.000Z',mediaId:'video:'+id,url:'https://video.twimg.com/ext_tw_video/'+id+'/pu/vid/640x360/a.mp4'}}""")
+        self.click('gif');self.wait_calls(1);self.verify_gif();self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled')
+        self.click('webp');self.wait_calls(2);self.verify_webp();self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled')
+        self.assertTrue(self.page.evaluate('requests.length===2&&requests.every(r=>r.url.includes("/777/"))'))
+        self.assertTrue(self.page.evaluate('Object.keys(store).some(k=>k.endsWith("777.gif"))&&Object.keys(store).some(k=>k.endsWith("777.webp"))'))
+    def test_menu_missing_api_duplicate_and_dom(self):
+        self.load(tweet(photos=0,video=True,direct=True));self.ingest([vid('777',False)]);self.install_mp4_fixture()
+        self.click('gif');self.wait_calls(1);self.verify_gif();self.page.wait_for_function('document.querySelector("[data-xmd-button]").dataset.xmdState==="done"')
+        self.assertEqual(self.page.evaluate('requests.length'),1)
+    def test_menu_no_wrong_history(self):
+        self.load(tweet(photos=0,video=True));self.ingest([vid('777',False)]);self.install_mp4_fixture()
+        self.page.evaluate("""()=>{store['xmd.history.v1.video%3A888']={user:'alice',tweetId:'123',type:'video',name:'old.mp4',savedAt:'2026-01-01T00:00:00.000Z',mediaId:'video:888',url:'https://video.twimg.com/ext_tw_video/888/pu/vid/640x360/a.mp4'}}""")
+        self.click('gif');self.page.wait_for_function('document.querySelector("[data-xmd-button]").dataset.xmdState==="error"');self.assertEqual(self.page.evaluate('calls.length'),0);self.assertTrue(self.page.evaluate('requests.every(r=>!r.url.includes("video.twimg.com"))'))
+    def test_60fps_gif_webp(self):
+        import base64,io
+        from PIL import Image,ImageSequence
+        self.load(tweet(photos=0,video=True));self.ingest([vid()]);self.install_mp4_fixture()
+        self.page.evaluate('menus["X Media Downloader：設定"]()');self.page.locator('[data-xmd-field=gifFPS]').select_option('60');self.page.locator('[data-xmd-save]').click()
+        self.click('gif');self.wait_calls(1)
+        raw=self.page.evaluate("async()=>{const a=new Uint8Array(await gifBlob.arrayBuffer());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}")
+        im=Image.open(io.BytesIO(base64.b64decode(raw)));self.assertEqual(im.n_frames,60);delays=[f.info['duration'] for f in ImageSequence.Iterator(im)];self.assertEqual(sum(delays),1000);self.assertEqual(set(delays),{10,20})
+        self.page.wait_for_function('!document.querySelector("[data-xmd-button]").disabled');self.click('webp');self.wait_calls(2);self.verify_webp(60)
 if __name__=='__main__':unittest.main(verbosity=2)
