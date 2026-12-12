@@ -2,7 +2,7 @@
 
 **一鍵下載 X（Twitter）的原尺寸圖片、影片與 GIF，輕鬆管理你的媒體收藏。**
 
-![Version](https://img.shields.io/badge/version-1.2.8-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange) ![Ads](https://img.shields.io/badge/ads-none-success)
+![Version](https://img.shields.io/badge/version-1.2.9-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange) ![Ads](https://img.shields.io/badge/ads-none-success)
 
 [安裝腳本](#安裝方式) · [功能特色](#功能特色) · [使用教學](#使用教學) · [常見問題](#常見問題) · [問題回報](https://github.com/OSloth/XMediaDownloader/issues)
 
@@ -50,19 +50,19 @@ X Media Downloader 是一款專為 X 網頁版設計的 Tampermonkey（油猴）
 
 1. 在 X 找到包含圖片、影片或 GIF 的推文。
 2. 點擊推文操作列中，位於書籤與分享按鈕之間的下載圖示（↓）。
-3. 純圖片推文會立即下載；含影片或 GIF 的推文會開啟下載選單，可選「下載 MP4」或「轉存 GIF」。混合媒體推文的兩個選項皆會一併保存圖片。
+3. 所有媒體推文皆會開啟下載選單：純圖片可選「下載圖片」，含影片或 GIF 可選「下載 MP4」或「轉存 GIF」。每個選單底部皆有「設定」與「下載歷史」入口。混合媒體推文的兩個選項皆會一併保存圖片。
 4. 等待下載完成，頁面下方將顯示下載結果。
 
 同一則推文內的多個媒體會一併處理，已取得網址的媒體不需要等待其他媒體完成解析。若無法找到原生操作列，腳本會嘗試顯示備用下載圖示。
 
 ### GIF 輸出格式
 
-在 **X Media Downloader：設定 → 影片下載選單優先格式** 中選擇優先顯示的選項：
+在推文下載選單的 **設定 → 影片下載選單優先格式** 中選擇優先顯示的選項：
 
 - **MP4（預設）**：直接下載 X 提供的原始影片，速度較快。
 - **GIF（本機轉換）**：將 X 的 GIF 影片轉為真正的 `.gif` 動畫檔，不需要第三方轉檔網站。
 
-預設將 MP4 排在選單第一個選項；可在推文下載選單直接選擇 **轉存 GIF**，不需先下載 MP4，也可在下載歷史的 MP4 紀錄點擊 **轉存 GIF**。選單中的兩種格式皆會保存同一推文的圖片；格式只影響影片輸出。設定僅決定選單排序，每次仍可自由選擇。原 MP4 紀錄與檔案不會被覆蓋。此功能重新取得 X CDN 的來源影片，並非讀取本機硬碟上的 MP4。若來源讀取失敗，會嘗試相容二進位模式或重新確認同一影片的網址；仍失敗時顯示 HTTP／連線／資料格式等原因。
+預設將 MP4 排在選單第一個選項；可在推文下載選單直接選擇 **轉存 GIF**，不需先下載 MP4，也可在下載歷史的 MP4 紀錄點擊 **轉存 GIF**。選單中的兩種格式皆會保存同一推文的圖片；格式只影響影片輸出。設定僅決定選單排序，每次仍可自由選擇。原 MP4 紀錄與檔案不會被覆蓋。此功能重新取得 X CDN 的來源影片，並非讀取本機硬碟上的 MP4。若來源連線逾時或二進位讀取失敗，會依序嘗試油猴 Fetch 相容模式與瀏覽器 Fetch（受 CDN CORS 政策限制），必要時重新確認同一影片的網址。每種方式連續 120 秒未收到資料時可切換備援，不限制整體下載或編碼時間；仍失敗時顯示具體原因。
 
 轉換規格：輸出長邊最多 480 px（不放大）、10 FPS、256 色固定色盤、循環播放、無音訊。腳本不再限制來源大小、影片時長、輸出大小或總轉換時間；仍受瀏覽器記憶體、解碼能力及下載機制等實際條件影響。過大的檔案可能造成頁面無回應或轉換失敗。預設來源達 10 MiB 或 10 秒時，會在取得來源影片後、編碼前顯示大小、時長及風險，詢問是否繼續。可在設定取消勾選「顯示 GIF 轉換警告」，關閉確認視窗後直接轉換。取消不寫入新紀錄，也不影響既有 MP4。GIF 可能比 MP4 更大，且會降低畫質、色彩、幀率並移除音訊；轉換期間 CPU 和記憶體使用量可能增加。建議使用支援 Blob 下載的 Tampermonkey（官方文件標示 v5.4.6226 起），並允許 GIF 副檔名下載。
 
@@ -133,7 +133,7 @@ Downloads/
 
 ### 下載歷史
 
-在 Tampermonkey 選單選擇 **X Media Downloader：下載歷史**，即可管理已保存的媒體。
+在推文下載選單選擇 **下載歷史**，或從 Tampermonkey 選單開啟 **X Media Downloader：下載歷史**，即可管理已保存的媒體。
 
 - 查看圖片縮圖、影片及 GIF 封面。
 - 依帳號、檔名、推文 ID 搜尋，或依媒體類型篩選。
@@ -215,7 +215,7 @@ X 的 GIF 媒體通常以影片格式提供，預設優先顯示 MP4 下載選�
 
 ## 版本紀錄
 
-目前版本：**v1.2.8**
+目前版本：**v1.2.9**
 
 完整更新內容請參閱 [CHANGELOG.md](CHANGELOG.md)。開發及發布相關說明請參閱 [PUBLISH.md](PUBLISH.md)。
 
