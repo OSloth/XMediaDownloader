@@ -1,83 +1,236 @@
 # X Media Downloader
 
-作者／維護者：**懶斯**
+**一鍵下載 X（Twitter）的原尺寸圖片、影片與 GIF，輕鬆管理你的媒體收藏。**
 
-X / Twitter 網頁版媒體下載工具，支援 Tampermonkey。提供貼近原生操作列的下載圖示，不含廣告、追蹤或第三方解析服務。
+![Version](https://img.shields.io/badge/version-1.2.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange) ![Ads](https://img.shields.io/badge/ads-none-success)
 
-## 安裝
+[安裝腳本](#安裝方式) · [功能特色](#功能特色) · [使用教學](#使用教學) · [常見問題](#常見問題) · [問題回報](https://github.com/OSloth/XMediaDownloader/issues)
 
-1. 開啟 Tampermonkey 管理面板，停用其他同類下載腳本。
-2. 開啟原本的 X Media Downloader，將 `XMediaDownloader.user.js` 全部內容覆蓋原有內容並儲存。若管理器因名稱改變建立新項目，停用舊項目，僅保留 v1.2.3。
-3. 重新整理 X；下載圖示應出現在書籤與分享之間。找不到原生操作列時，會先顯示備用圖示。
+X Media Downloader 是一款專為 X 網頁版設計的 Tampermonkey（油猴）腳本。下載圖示直接融入推文的原生操作列，無須跳轉第三方下載網站，即可保存媒體並管理下載紀錄。
 
-## 功能
+**免費個人使用、無廣告、無追蹤、不依賴第三方下載服務。**
 
-- 圖片使用 `name=orig`，儲存 CDN 回傳檔案而非重新編碼；未知副檔名時先依 Blob MIME 判斷。
-- 已取得的 MP4 立即提交下載；優先採用 API 中最高位元率的 MP4，只有 DOM MP4 時採用可取得的版本（不保證最高畫質）。GIF 儲存為 MP4。
-- 每次最多三個下載工作（跨推文共用佇列）；已知媒體不等待缺少的影片。
-- 只在使用者點擊下載且欠缺 MP4，或主動取得舊紀錄封面時查詢 X 公開嵌入端點（5 秒逾時）；不在背景對全部推文發起額外 API 請求。
-- 旁聽 X 已取得的 JSON，支援 `media_entities2`、`extended_entities` 等資料格式；動態掃描 DOM。
-- 不支援僅有 HLS 串流而無 MP4 的影片；公開嵌入端點不一定能提供所有推文。
+## 功能特色
 
-## 設定、重複偵測與歷史紀錄
+| 功能 | 說明 |
+| --- | --- |
+| 原尺寸圖片 | 直接保存 X CDN 提供的原尺寸圖片，不透過 Canvas 重新壓縮。 |
+| 影片與 GIF | 直接下載 MP4；有多種 MP4 畫質資訊時優先選擇最高位元率版本。GIF 以 MP4 保存。 |
+| 原生介面 | 下載圖示融入推文操作列，支援 X 的動態頁面；狀態及浮動提示不擠壓操作列。 |
+| 快速下載 | 預先解析可取得的媒體資訊，最多三個下載工作同時執行。 |
+| 自訂檔名及資料夾 | 自由組合帳號、推文 ID、媒體類型、日期等變數，並即時預覽路徑。 |
+| 重複偵測 | 自動跳過已有成功下載紀錄的媒體，不因更換檔名或資料夾而失效。 |
+| 下載歷史 | 支援縮圖、影片封面、搜尋、類型篩選、重新下載與移除紀錄。 |
+| 隱私保護 | 設定及下載歷史保存在油猴的本機儲存空間，不上傳至第三方服務。 |
 
-油猴選單 → **X Media Downloader：設定**。不需修改 JavaScript。
+## 安裝方式
 
-- 檔名模板預設 `{user}_{tweet_id}_{type}_{index}`，資料夾預設留空（沿用舊版行為）。副檔名自動附加，不要在模板內填寫。
-- 設定面板內的「命名變數與使用說明」可展開查看用途及範例，選擇檔名或資料夾後點擊變數，即可插入游標位置並更新預覽。
-- 可用變數：`{user}` 帳號、`{tweet_id}` 推文 ID、`{type}` 媒體類型（photo/video/gif）、`{index}` 序號、`{media_id}` 媒體識別碼、`{date}`、`{year}`、`{month}`、`{day}`（本機下載日期）。
-- 例如資料夾 `X/{user}/{type}`、檔名 `{tweet_id}_{index}` → `X/alice/photo/123456789_01.jpg`。建議油猴設定 Download Mode → Browser API，允許下載權限及相關副檔名。只能使用預設下載目錄下的相對路徑，不支援任意磁碟絕對路徑。瀏覽器或擴充套件可能改名、合併路徑或忽略子資料夾；實際行為須在本機驗收。未知圖片格式以 Blob 下載需 Tampermonkey 5.4.6226+。
-- 預設自動跳過已成功記錄的媒體，以圖片 CDN ID 或可辨識的影片 CDN ID 為基礎，不依賴檔名、畫質或推文 ID。其他不標準的影片路徑可能只能依 URL 路徑比對，無法保證所有轉碼版本都可辨識。排隊及進行中的同頁下載也會去重；不同分頁同時開始同一媒體仍可能重複。
-- 操作列維持 34×34 px 固定圖示；詳細數量顯示於頁面底部浮動通知及按鈕提示，不占推文操作列。
-- **X Media Downloader：下載歷史** 可依帳號、檔名、推文 ID 搜尋，按媒體類型篩選及分頁；顯示左側固定尺寸的圖片縮圖、影片及 GIF 封面，可開啟原推文、直接重新下載單筆媒體、單獨移除紀錄，或確認後清除全部紀錄。每個媒體保留最近一次成功下載的紀錄，而非每次重下載的事件日誌。
-- 只有 GM_download 回報完成才記錄成功；失敗或取消可重試。歷史僅記錄請求檔名、相對路徑、帳號、推文 ID、媒體 ID、類型、時間、v1.2.2 起新增的 CDN 媒體網址與格式，以及 v1.2.3 起的封面網址，不會掃描磁碟或確認檔案仍存在，也無法直接打開本機檔案。v1.2.0 以前的下載不會自動匯入；手動刪除本機檔案後，可直接點選歷史中的「重新下載」，不必移除紀錄。
-- 重新下載直接下載單筆媒體，略過歷史去重、保留原請求檔名與相對路徑，使用瀏覽器的 uniquify 衝突策略；成功才更新紀錄時間，失敗保留舊紀錄。舊版圖片可由媒體 ID 還原；舊版影片需從快取、DOM 或 X 公開端點找到同一媒體，否則提示開啟原推文再試。歷史網址若失效也可能無法下載。
-- 歷史縮圖僅向 `pbs.twimg.com` 載入小尺寸圖片（延遲載入、不傳 referrer、不下載影片作預覽）。既有圖片可由媒體 ID 還原；舊影片優先用精確匹配的快取或 DOM 封面，缺少時可按「取得封面」查詢 X 公開端點。媒體已刪除或 CDN 失效時顯示替代文字，不保證永久可見。縮圖不保存圖片本體。
-- 所有設定及紀錄皆儲存在油猴腳本私有 GM 儲存空間，跨頁面與重新整理保留；不會將歷史資料整批上傳；開啟歷史時會向 X 圖片 CDN 請求縮圖，主動取得封面時會向 X 公開嵌入端點查詢推文 ID。同一油猴腳本的不同 X 登入帳號共用資料；移除腳本或清除儲存可能遺失紀錄。
+### 1. 安裝 Tampermonkey
 
-## 隱私與權限
+前往 [Tampermonkey 官方網站](https://www.tampermonkey.net/)，安裝適用於你的瀏覽器的擴充功能。
 
-`unsafeWindow` 用於旁聽原生 Fetch、XHR 及啟動時 JSON.parse，不讀取 Cookie 或 Token，不保存完整 API 回應。`GM_download`、`GM_xmlhttpRequest` 用於媒體下載與必要的公開備援。`@connect` 僅包含 `pbs.twimg.com`、`video.twimg.com`、`cdn.syndication.twimg.com`。`GM_getValue` / `GM_setValue` / `GM_listValues` / `GM_deleteValue` 用於上述本機設定與紀錄。沒有外部程式庫、遠端程式碼、廣告或追蹤。請只下載有權下載的內容。
+建議使用最新版 Tampermonkey；未知格式圖片的 Blob 下載功能需要 Tampermonkey 5.4.6226 或更新版本。
 
-## 效能診斷
+### 2. 安裝 X Media Downloader
 
-油猴選單 → X Media Downloader：診斷資訊。
+| 發布平台 | 安裝入口 |
+| --- | --- |
+| GitHub | [安裝 X Media Downloader](https://raw.githubusercontent.com/OSloth/XMediaDownloader/main/XMediaDownloader.user.js) |
+| Greasy Fork | 尚未發布，正式上架後將補上安裝連結。 |
 
-| 欄位 | 意義（ms） |
-|---|---|
-| resolveMs | 本地媒體解析耗時 |
-| firstDispatchMs | 點擊後第一個下載工作開始提交的時間（含佇列等待） |
-| fallbackMs | 必要的公開備援查詢耗時；未使用為 N/A |
-| completeMs | 本次所有下載工作完成總耗時 |
-| active / peak / queued | 執行中 / 歷史最大併發 / 等候的工作數 |
-| nativeButtons | 成功放置於原生操作列的按鈕數 |
+點擊安裝入口後，在 Tampermonkey 安裝畫面確認腳本資訊並按下安裝。如果瀏覽器僅顯示程式碼，也可以將完整內容複製至 Tampermonkey 管理面板的新腳本中，再儲存。
 
-firstDispatchMs 不是瀏覽器下載面板顯示時間，也不是 CDN 首位元組時間；未知圖片格式須先取得 Blob。診斷不包含帳號、推文 ID 或媒體網址。
+建議先停用其他同類下載腳本，避免重複按鈕或功能衝突。安裝完成後，開啟或重新整理 [X](https://x.com/)。
 
-## 維護結構
+> 更新既有版本時，請直接更新原腳本，不要先解除安裝，以免遺失設定及下載歷史。目前腳本尚未指定正式自動更新網址。
 
-- `XMediaDownloader.user.js`：完整可安裝腳本，依序分為設定、API 解析、DOM 相容、備援查詢、下載佇列、UI/SPA 監控。
-- `README.md`：安裝、功能、限制及診斷。
-- `CHANGELOG.md`：版本變動。
-- `LICENSE`：X Media Downloader Personal Use License 1.0，正式自訂非商業個人使用授權。
-- `PUBLISH.md`：GitHub / Greasy Fork 發布步驟。
-- `tests/test_browser.py`：離線 Chromium 回歸測試（模擬 DOM 與油猴 API，不會下載真實推文）。
-- `requirements-dev.txt`：測試相依套件，不是腳本執行依賴。
+## 使用教學
 
-## 測試
+### 一鍵下載媒體
 
-語法檢查：`node --check XMediaDownloader.user.js`
+1. 在 X 找到包含圖片、影片或 GIF 的推文。
+2. 點擊推文操作列中，位於書籤與分享按鈕之間的下載圖示（↓）。
+3. 等待下載完成，頁面下方將顯示下載結果。
 
-安裝測試套件：`python -m pip install -r requirements-dev.txt`
+同一則推文內的多個媒體會一併處理，已取得網址的媒體不需要等待其他媒體完成解析。若無法找到原生操作列，腳本會嘗試顯示備用下載圖示。
 
-安裝測試瀏覽器：`python -m playwright install chromium`
+### 自訂檔名及資料夾
 
-執行：`python -m unittest discover -s tests -v`
+點擊瀏覽器工具列的 Tampermonkey 圖示，選擇 **X Media Downloader：設定**。
 
-可選擇以環境變數 `CHROMIUM_PATH` 指定本機 Chromium 執行檔。
+預設檔名模板：
 
-## 授權及來源
+```text
+{user}_{tweet_id}_{type}_{index}
+```
 
-自 v1.2.3 起，本專案採用 **X Media Downloader Personal Use License 1.0**（`LicenseRef-XMD-Personal-Use-1.0`）。著作權聲明：Copyright (c) 2026 懶斯。允許免費個人非商業使用及私人修改，禁止未經授權營利、加入營利廣告、收費或再發布（包含修改版本）。詳見 `LICENSE`。本專案為原始碼公開免費軟體（Source-available Freeware），非 OSI 開源授權。其他依法取得的權利、第三方授權及法定例外不受影響；公開發布前仍宜確認實際權利範圍。
+預設資料夾模板為空白，檔案將儲存至瀏覽器的下載目錄。副檔名由腳本自動附加，不需要在模板內填寫。
 
-本地版本未設定任何外部更新網址。正式發布時由自己控制的 Greasy Fork 或 GitHub 來源提供更新。
+設定面板提供可展開的「命名變數與使用說明」，點擊變數即可插入指定欄位，並即時查看儲存路徑預覽。
+
+#### 命名變數
+
+| 變數 | 說明 | 範例 |
+| --- | --- | --- |
+| `{user}` | 推文作者帳號 | `alice` |
+| `{tweet_id}` | 推文 ID | `123456789` |
+| `{media_id}` | 媒體識別碼 | `ABC` |
+| `{type}` | 媒體類型 | `photo` / `video` / `gif` |
+| `{index}` | 媒體序號（從 01 開始） | `01` |
+| `{date}` | 下載日期 | `2026-12-07` |
+| `{year}` | 下載年份 | `2026` |
+| `{month}` | 下載月份 | `12` |
+| `{day}` | 下載日 | `07` |
+
+日期變數使用本機下載日期，而非推文發布日期。
+
+#### 分類範例
+
+| 分類方式 | 資料夾模板 |
+| --- | --- |
+| 不分類 | 留空 |
+| 依作者分類 | `X/{user}` |
+| 依媒體類型分類 | `X/{type}` |
+| 依作者及媒體類型分類 | `X/{user}/{type}` |
+| 依年月及作者分類 | `X/{year}/{month}/{user}` |
+
+例如將資料夾設定為 `X/{user}/{type}`，檔名設定為 `{tweet_id}_{index}`，即可形成如下結構：
+
+```text
+Downloads/
+└── X/
+    └── alice/
+        ├── photo/
+        │   ├── 123456789_01.jpg
+        │   └── 123456789_02.png
+        ├── video/
+        │   └── 123456790_01.mp4
+        └── gif/
+            └── 123456791_01.mp4
+```
+
+> 建議在 Tampermonkey 設定中將 Download Mode 設為 Browser API，並允許相關下載權限及副檔名。資料夾僅支援下載目錄下的相對路徑，實際檔名及子資料夾仍受瀏覽器與擴充功能限制。
+
+### 重複偵測
+
+預設啟用「自動跳過已有成功紀錄的媒體」。腳本會以可辨識的媒體識別碼判斷，而非單純比對檔名。只有油猴回報下載成功才會建立紀錄，下載失敗或取消仍可重試。
+
+如果想再次保存同一個媒體，可以直接在下載歷史點擊「重新下載」，或移除該筆紀錄後回到原推文再次下載。也可以在設定中關閉自動跳過功能。
+
+### 下載歷史
+
+在 Tampermonkey 選單選擇 **X Media Downloader：下載歷史**，即可管理已保存的媒體。
+
+- 查看圖片縮圖、影片及 GIF 封面。
+- 依帳號、檔名、推文 ID 搜尋，或依媒體類型篩選。
+- **開啟原推文**：回到媒體來源。
+- **重新下載**：直接再次下載單筆媒體，保留原本請求的檔名及資料夾；成功後更新紀錄時間。
+- **移除紀錄**：刪除該筆歷史並解除重複偵測，不會刪除本機檔案。
+- **清除全部紀錄**：確認後清除下載歷史，所有對應媒體皆可重新下載。
+
+縮圖使用 X CDN 的小尺寸圖片，不會為了顯示封面而下載整部影片。缺少封面的舊影片紀錄可嘗試點擊「取得封面」。
+
+## 常見問題
+
+<details>
+<summary><strong>為什麼找不到下載圖示？</strong></summary>
+
+確認 Tampermonkey 與腳本已啟用，必要時依瀏覽器提示開啟使用者腳本權限。重新整理 X，並確認推文含有媒體。若仍無法使用，請透過診斷資訊回報問題。
+
+</details>
+
+<details>
+<summary><strong>為什麼影片無法下載，或不是最高畫質？</strong></summary>
+
+腳本優先選擇可取得的最高位元率 MP4。如果只能從網頁取得單一 MP4，則使用該版本，不保證最高畫質。只有 HLS 串流而沒有 MP4 的影片暫不支援；部分推文也可能因媒體或 API 限制而無法解析。
+
+</details>
+
+<details>
+<summary><strong>為什麼 GIF 下載後是 MP4？</strong></summary>
+
+X 的 GIF 媒體通常以影片格式提供，本腳本直接保存可取得的 MP4，不額外轉換為 .gif 檔案。
+
+</details>
+
+<details>
+<summary><strong>為什麼資料夾或檔名沒有按照設定保存？</strong></summary>
+
+請確認 Tampermonkey 使用 Browser API 下載模式，並檢查瀏覽器的下載設定。瀏覽器可能調整實際檔名、處理同名檔案或忽略子資料夾設定。
+
+</details>
+
+<details>
+<summary><strong>我刪除了本機檔案，為什麼還是被判定為重複？</strong></summary>
+
+油猴腳本無法任意掃描本機硬碟，重複偵測依據的是成功下載紀錄，而非磁碟上的實際檔案。請使用歷史中的「重新下載」或移除對應紀錄。舊版本尚未記錄的下載也不會自動匯入；不同分頁同時下載同一媒體仍可能重複。
+
+</details>
+
+<details>
+<summary><strong>為什麼歷史縮圖消失，或無法重新下載？</strong></summary>
+
+歷史保存的是媒體資訊及網址，不是媒體檔案本身。如果原推文遭刪除、CDN 網址失效或舊紀錄缺少必要資料，縮圖與重新下載可能無法使用。舊影片可嘗試開啟原推文後再試。
+
+</details>
+
+<details>
+<summary><strong>下載歷史會跨裝置或 X 帳號同步嗎？</strong></summary>
+
+腳本本身不提供雲端同步。資料保存在 Tampermonkey 的腳本儲存空間，同一腳本的不同 X 登入帳號會共用紀錄。解除安裝腳本或清除儲存可能遺失歷史。
+
+</details>
+
+## 隱私與安全
+
+- 不包含廣告、追蹤程式、外部 JavaScript 或第三方下載網站。
+- 不讀取登入 Cookie 或 Token，也不儲存完整 API 回應。
+- 媒體下載與縮圖來自 X 的 CDN；必要時使用 X 的公開嵌入端點查詢媒體資訊。
+- 不會在背景對所有推文逐筆發送額外 API 請求。
+- 設定及下載歷史保存在本機油猴儲存空間，不會將歷史資料整批上傳。
+
+請只下載你有權保存的內容，並遵守相關著作權、隱私規範及平台規則。
+
+## 問題回報與功能建議
+
+歡迎透過 [GitHub Issues](https://github.com/OSloth/XMediaDownloader/issues) 提交問題或功能建議。
+
+回報問題時，建議附上腳本版本、瀏覽器與 Tampermonkey 版本、問題描述、重現步驟，以及必要的畫面截圖。若涉及下載延遲或解析失敗，可在 Tampermonkey 選單開啟 **X Media Downloader：診斷資訊**，提供相關結果。
+
+請勿附上登入憑證、Cookie、私人推文或其他敏感資訊。
+
+## 版本紀錄
+
+目前版本：**v1.2.3**
+
+完整更新內容請參閱 [CHANGELOG.md](CHANGELOG.md)。開發及發布相關說明請參閱 [PUBLISH.md](PUBLISH.md)。
+
+<details>
+<summary>開發與測試</summary>
+
+腳本主程式為 `XMediaDownloader.user.js`，無須安裝額外的 JavaScript 程式庫。開發測試使用 Python、Playwright 與 Chromium，模擬 X DOM 和油猴 API，不會下載真實推文。
+
+```bash
+node --check XMediaDownloader.user.js
+python -m pip install -r requirements-dev.txt
+python -m playwright install chromium
+python -m unittest discover -s tests -v
+```
+
+可透過環境變數 `CHROMIUM_PATH` 指定本機 Chromium 執行檔。
+
+</details>
+
+## 作者與授權
+
+**作者／維護者：懶斯（[OSloth](https://github.com/OSloth)）**
+
+Copyright (c) 2026 懶斯
+
+本專案採用 [X Media Downloader Personal Use License 1.0](LICENSE)，為原始碼公開的免費軟體（Source-available Freeware），並非 OSI 開源授權。
+
+允許免費下載、個人非商業使用、檢視原始碼及私人修改。未經授權，不得收費、植入營利廣告、商業營利使用或對外再發布原版及修改版本。歡迎分享官方發布連結及向官方專案提出建議。GitHub 平台條款下的檢視與 Fork 權利、其他合法取得的權利及法定例外不受影響。
+
+完整權利與限制以 [LICENSE](LICENSE) 為準。
+
+本專案為獨立開發的第三方工具，與 X Corp. 無隸屬或官方合作關係。
