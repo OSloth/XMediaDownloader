@@ -2,13 +2,13 @@
 
 ## 發布前
 
-先完成實際 X 網頁測試。v1.4.2 已採用 `LICENSE` 所列的 X Media Downloader Personal Use License 1.0，作者懶斯；腳本內嵌完整條款。公開前確認實際有權授權的範圍、第三方授權及平台最新規則。不要宣稱為 OSI 開源授權。
+先完成實際 X 網頁測試。v1.5.0 已採用 `LICENSE` 所列的 X Media Downloader Personal Use License 1.0，作者懶斯；腳本內嵌完整條款。公開前確認實際有權授權的範圍、第三方授權及平台最新規則。不要宣稱為 OSI 開源授權。
 
 ## GitHub
 
 1. 前往 https://github.com/new，建立 Public repository，例如 `XMediaDownloader`。
 2. 確認 Raw 安裝網址可匿名存取；Private 倉庫會導致安裝 HTTP 404。上傳本資料夾內的檔案，包含測試及文件。不要上傳 ZIP、瀏覽器個資或登入資訊。預設分支採 `main`。
-3. 建立 Release / tag，例如 `v1.4.2`，保留版本歷史；未來先測試再更新 `@version`、CHANGELOG，提交至 main。
+3. 建立 Release / tag，例如 `v1.5.0`，保留版本歷史；未來先測試再更新 `@version`、CHANGELOG，提交至 main。
 4. 在 Settings → Rules / Rulesets（依介面可見項目）限制主分支直接推送、強制推送及刪除，並啟用帳號雙重驗證。這不會阻止別人 fork，會保護你的正式倉庫。
 
 ## Greasy Fork
@@ -28,3 +28,9 @@ GitHub 公開倉庫可以被檢視及 fork。本版自訂授權禁止未經許�
 - https://greasyfork.org/en/help/code-rules
 - https://greasyfork.org/en/help/meta-keys
 - https://greasyfork.org/en/help/api
+
+## 多語系文件維護
+
+- GitHub：`README.md`（繁中）與 `README.en.md`（英文），互相連結。
+- Greasy Fork：「其他資訊」預設網址維持 `GREASYFORK.md`；若要提供英文翻譯，可新增語言 English 的其他資訊同步，網址 `https://raw.githubusercontent.com/OSloth/XMediaDownloader/main/GREASYFORK.en.md`，格式 Markdown。
+- 新增 UI 文字時使用 `trUI(繁中, 英文)`；保留識別碼、檔名變數、DOM 選擇器及歷史儲存格式。介面語言設定儲存後，重新整理 X 生效。

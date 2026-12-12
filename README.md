@@ -1,8 +1,10 @@
 # X Media Downloader
 
+**繁體中文** · [English](README.en.md)
+
 輕鬆下載 X（Twitter）網頁版的原尺寸圖片、影片、GIF 與動態 WebP。
 
-![Version](https://img.shields.io/badge/version-1.4.2-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.0-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **免費個人使用、無廣告、無追蹤，不需跳轉第三方下載網站。**
 
@@ -19,6 +21,7 @@
 - **自訂儲存方式**：自由設定檔名及資料夾分類，支援即時預覽。
 - **下載歷史**：縮圖、搜尋、類型篩選、重新下載及動畫轉存。
 - **自由重新下載**：不會因為已經下載過而阻擋再次下載或轉存。
+- **雙語介面**：支援繁體中文及英文，可自動判斷或手動選擇。
 
 ## 安裝方式
 
@@ -47,6 +50,10 @@
 選單會依推文的媒體類型顯示適用選項。混合圖片與影片的推文可一併保存兩者。
 
 設定及下載歷史也可從 Tampermonkey 選單開啟。點擊面板外的背景、按 Esc 或點擊關閉按鈕即可離開；修改設定後請按「儲存設定」。
+
+### 介面語言
+
+在「設定」的「介面語言 / Language」選擇自動、繁體中文或 English。自動模式依瀏覽器語言選擇（中文使用繁體中文，其餘使用英文）。儲存設定後重新整理 X，即可套用至介面及油猴選單。既有設定與歷史紀錄均會保留。
 
 ### GIF 與動態 WebP
 
