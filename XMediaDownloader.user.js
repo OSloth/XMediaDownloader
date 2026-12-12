@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         X Media Downloader
 // @namespace    urn:local:x-media-downloader
-// @version      1.2.3
+// @version      1.2.6
 // @description  一鍵下載 X/Twitter 原尺寸圖片、影片與 GIF；無廣告、無第三方下載服務。
 // @author       懶斯
 // @match        https://x.com/*
@@ -319,10 +319,14 @@ Copyright (c) 2026 懶斯
     // 05. 本機設定及媒體紀錄。每個媒體獨立儲存，避免併發完成時覆蓋其他紀錄。
     // 不使用網站 localStorage；不同 X 帳號共用此油猴腳本的私人資料。
     const SETTINGS = 'xmd.settings.v1', HISTORY = 'xmd.history.v1.';
-    const defaults = { file: '{user}_{tweet_id}_{type}_{index}', folder: '', skip: true };
+    const defaults = { file: '{user}_{tweet_id}_{type}_{index}', folder: '', skip: true, gifFormat: 'mp4', gifWarn: true };
     const inFlight = new Set();
     function settings() { return { ...defaults, ...GM_getValue(SETTINGS, {}) }; }
-    function historyKey(item) { return HISTORY + encodeURIComponent(videoIdentity(item)); }
+    // MP4 沿用舊儲存鍵；轉換版另存 GIF 鍵，兩種格式不互相阻擋。
+    function outputGIF(item, cfg, originalName = null) {
+        return item.type !== 'photo' && (originalName ? /\.gif$/i.test(originalName) : item.type === 'gif' && cfg.gifFormat === 'gif');
+    }
+    function historyKey(item, gif = false) { return HISTORY + encodeURIComponent(videoIdentity(item)) + (gif ? '.gif' : ''); }
     function getRecord(key) { return GM_getValue(key, null); }
     function records() {
         return GM_listValues().filter(k => k.startsWith(HISTORY)).map(k => ({ key: k, ...getRecord(k) })).filter(r => r.savedAt).sort((a,b) => b.savedAt.localeCompare(a.savedAt));
@@ -358,9 +362,158 @@ Copyright (c) 2026 懶斯
             catch (e) { reject(e); }
         });
     }
+    // 05a. 本機 GIF89a 編碼：固定 RGB 3-3-2 色盤、LZW 9-bit 區段及循環播放。
+    // 不載入第三方程式碼；限制時長、尺寸、輸入與輸出體積，避免長影片耗盡記憶體。
+    const GIF_LIMIT = { seconds: 15, side: 480, fps: 10, input: 24 * 1024 * 1024, output: 32 * 1024 * 1024 };
+    const GIF_WARN = { seconds: 10, input: 10 * 1024 * 1024 };
+    const mib = bytes => (bytes / (1024 * 1024)).toFixed(1);
+    class GIFCancelled extends Error {
+        constructor() { super('已取消 GIF 轉換'); }
+    }
+    // 實際大小與時長確認後、逐幀編碼前才詢問；小檔案不增加操作步驟。
+    function confirmLargeGIF(size, duration, w, h, cfg) {
+        if (cfg.gifWarn === false) return; // 僅略過確認，不影響任何硬性限制。
+        if (size < GIF_WARN.input && duration < GIF_WARN.seconds) return;
+        const message = `GIF 轉換提醒\n\n來源 MP4：${mib(size)} MiB／${duration.toFixed(1)} 秒\n輸出：${w} × ${h} px、10 FPS、最多 256 色\n\n• 轉換可能耗時並增加 CPU、記憶體使用量，網頁可能暫時變慢。\n• GIF 可能比原始 MP4 更大，畫質、色彩及流暢度可能下降，且不保留聲音。\n• 輸出超過 32 MiB 或轉換逾時將停止，不會保存不完整檔案。\n\n建議保留 MP4。確定繼續轉換？`;
+        if (!window.confirm(message)) throw new GIFCancelled();
+    }
+    let gifTail = Promise.resolve(); // 同一頁面一次只轉換一支影片。
+    function gifLZW(rgba) {
+        const bytes = [], dictionary = new Map();
+        let bits = 0, nbits = 0, next = 258;
+        const emit = code => { bits |= code << nbits; nbits += 9; while (nbits >= 8) { bytes.push(bits & 255); bits >>>= 8; nbits -= 8; } };
+        const index = i => (rgba[i] & 224) | ((rgba[i+1] & 224) >> 3) | (rgba[i+2] >> 6);
+        emit(256); let prefix = index(0);
+        for (let i=4; i<rgba.length; i+=4) {
+            const c = index(i), key = prefix * 256 + c, found = dictionary.get(key);
+            if (found !== undefined) { prefix = found; continue; }
+            emit(prefix);
+            // 提早清空字典，讓解碼器永遠不跨越 9-bit 邊界。
+            if (next < 510) dictionary.set(key, next++);
+            else { emit(256); dictionary.clear(); next=258; }
+            prefix=c;
+        }
+        emit(prefix); emit(257); if (nbits) bytes.push(bits & 255);
+        return Uint8Array.from(bytes);
+    }
+    function gifWriter(w,h) {
+        const parts = [], word = n => [n & 255, (n >> 8) & 255]; let size=0;
+        function add(bytes) {
+            const data = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+            size += data.length; if(size>GIF_LIMIT.output)throw new Error('GIF 輸出超過 32 MiB，已停止轉換；建議保留 MP4'); parts.push(data);
+        }
+        add([71,73,70,56,57,97,...word(w),...word(h),247,0,0]);
+        const palette=[]; for(let i=0;i<256;i++)palette.push(Math.round((i>>5)*255/7),Math.round(((i>>2)&7)*255/7),Math.round((i&3)*255/3)); add(palette);
+        add([33,255,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0]);
+        return { frame(rgba,delay) {
+            add([33,249,4,4,...word(delay),0,0,44,0,0,0,0,...word(w),...word(h),0,8]);
+            const data=gifLZW(rgba);
+            const packed=new Uint8Array(data.length+Math.ceil(data.length/255)+1); let at=0;
+            for(let i=0;i<data.length;i+=255){const block=data.subarray(i,i+255);packed[at++]=block.length;packed.set(block,at);at+=block.length;}
+            add(packed);
+        }, finish(){add([59]);return new Blob(parts,{type:'image/gif'});} };
+    }
+    function videoEvent(video,event,action,timeout=10000) {
+        return new Promise((resolve,reject)=>{
+            const clean=()=>{clearTimeout(timer);video.removeEventListener(event,done);video.removeEventListener('error',fail);};
+            const done=()=>{clean();resolve();},fail=()=>{clean();reject(new Error('影片解碼失敗或逾時'));};
+            const timer=setTimeout(fail,timeout);
+            video.addEventListener(event,done,{once:true});video.addEventListener('error',fail,{once:true});
+            try{action();}catch(e){clean();reject(e);}
+        });
+    }
+    // 轉換進度獨立於推文操作列；若歷史或設定對話框開啟，移入其 top layer。
+    // 同時只顯示正在處理的 GIF，來源未知總量時用不定進度，不捏造百分比。
+    let gifProgress = null;
+    function attachGIFProgress() {
+        if (!gifProgress) return;
+        const host = document.querySelector('[data-xmd-panel][open]') || document.body;
+        if (gifProgress.parentNode !== host) host.append(gifProgress);
+    }
+    function startGIFProgress(name) {
+        const node = element('div',null); node.dataset.xmdUi=''; node.dataset.xmdGifProgress='';
+        element('strong','GIF 轉換中',node);
+        const file=element('div',name,node);file.dataset.xmdGifFile='';file.title=name;
+        const status=element('div',null,node);status.dataset.xmdGifStatus='';status.setAttribute('role','status');
+        const bar=element('progress',null,node);bar.max=100;bar.setAttribute('aria-label','GIF 目前階段進度');
+        gifProgress=node;attachGIFProgress();
+        return {
+            update(stage,text,percent=null) {
+                node.dataset.xmdGifStage=stage;
+                status.textContent=text;
+                if (percent===null) bar.removeAttribute('value');
+                else bar.value=Math.max(0,Math.min(100,percent));
+            },
+            close() {node.remove();if(gifProgress===node)gifProgress=null;}
+        };
+    }
+    function gifSource(url, progress) {
+        return new Promise((resolve,reject)=>{
+            let req, tooLarge=false;
+            const fail=()=>reject(new Error(tooLarge?'來源 MP4 超過 24 MiB，已停止取得影片；建議保留 MP4':'無法取得 GIF 來源影片'));
+            req=GM_xmlhttpRequest({method:'GET',url,anonymous:true,responseType:'blob',timeout:30000,
+                onprogress:e=>{
+                    if(e.loaded>GIF_LIMIT.input || (e.lengthComputable&&e.total>GIF_LIMIT.input)){tooLarge=true;req?.abort?.();fail();return;}
+                    const known=e.lengthComputable&&e.total>0;
+                    const percent=known?Math.min(100,Math.floor(e.loaded/e.total*100)):null;
+                    progress.update('source',known?`取得來源 MP4：${mib(e.loaded)} / ${mib(e.total)} MiB（${percent}%）`:`取得來源 MP4：${mib(e.loaded)} MiB`,percent);
+                },
+                onload:r=>{if(r.status<200||r.status>=300||!(r.response instanceof Blob))return fail();if(r.response.size>GIF_LIMIT.input){tooLarge=true;return fail();}resolve(r.response);},
+                onerror:fail,ontimeout:fail,onabort:fail});
+        });
+    }
+    async function convertGIF(url, cfg, progress) {
+        progress.update('source','正在取得來源 MP4…');
+        const blob=await gifSource(url, progress), objectURL=URL.createObjectURL(blob), video=document.createElement('video');
+        video.muted=true;video.preload='auto';video.playsInline=true;
+        try {
+            progress.update('decode','正在讀取影片資訊…');
+            await videoEvent(video,'loadeddata',()=>{video.src=objectURL;});
+            const duration=video.duration;
+            if(!Number.isFinite(duration)||duration<=0)throw new Error('無法取得有效影片時長');
+            if(duration>GIF_LIMIT.seconds)throw new Error(`影片長達 ${duration.toFixed(1)} 秒，超過 GIF 轉換上限 15 秒；建議保留 MP4`);
+            if(!video.videoWidth||!video.videoHeight)throw new Error('無法取得影片尺寸');
+            const scale=Math.min(1,GIF_LIMIT.side/Math.max(video.videoWidth,video.videoHeight));
+            const w=Math.max(1,Math.round(video.videoWidth*scale)),h=Math.max(1,Math.round(video.videoHeight*scale));
+            if(cfg.gifWarn !== false && (blob.size>=GIF_WARN.input || duration>=GIF_WARN.seconds)) progress.update('confirm','等待確認轉換…');
+            confirmLargeGIF(blob.size,duration,w,h,cfg);
+            const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw new Error('瀏覽器不支援 Canvas');
+            const writer=gifWriter(w,h), frames=Math.ceil(duration*GIF_LIMIT.fps), start=now();
+            progress.update('encode',`GIF 編碼：0 / ${frames} 幀（0%）`,0);
+            for(let i=0;i<frames;i++){
+                if(now()-start>60000)throw new Error('GIF 轉換逾時，請改用 MP4');
+                const t=i/GIF_LIMIT.fps;
+                if(i>0)await videoEvent(video,'seeked',()=>{video.currentTime=t;});
+                ctx.drawImage(video,0,0,w,h);
+                writer.frame(ctx.getImageData(0,0,w,h).data,Math.max(1,Math.round((Math.min(duration,(i+1)/GIF_LIMIT.fps)-t)*100)));
+                const percent=Math.floor((i+1)/frames*100);
+                progress.update('encode',`GIF 編碼：${i+1} / ${frames} 幀（${percent}%）`,percent);
+                // 每幀交還事件迴圈，避免連續編碼阻塞操作列。
+                await new Promise(resolve=>setTimeout(resolve,0));
+            }
+            return writer.finish();
+        } finally { video.removeAttribute('src');video.load();URL.revokeObjectURL(objectURL); }
+    }
+    function queueGIF(url, name, cfg) {
+        // 將儲存階段也納入序列，避免下一個轉換覆蓋目前的進度。
+        const job=gifTail.then(async()=>{
+            const progress=startGIFProgress(name);
+            try {
+                const blob=await convertGIF(url,cfg,progress);
+                progress.update('save','編碼完成，正在儲存 GIF…');
+                return await downloadNative(blob,name);
+            } finally {progress.close();} // 成功、取消、失敗皆清理，結果交由原有通知處理。
+        });
+        gifTail=job.catch(()=>{});return job;
+    }
     async function download(info, item, index, cfg, originalName = null) {
         const u = safeURL(item.url, item.type === 'photo' ? ['pbs.twimg.com'] : ['video.twimg.com']);
         if (!u || (item.type !== 'photo' && !mp4(u.href))) throw new Error('非允許的媒體網址');
+        if (outputGIF(item,cfg,originalName)) {
+            const name=originalName || filename(info,item,index,'gif',cfg);
+            return queueGIF(u.href,name,cfg);
+        }
         if (item.ext) return downloadNative(u.href, originalName || filename(info, item, index, item.ext, cfg));
         // 未知格式先辨識 MIME，仍經 GM_download 成功回呼才寫入歷史。
         const r = await request({ method: 'GET', url: u.href, responseType: 'blob' });
@@ -397,7 +550,7 @@ Copyright (c) 2026 懶斯
     async function trackedDownload(info, item, index, cfg, key, originalName = null) {
         const name = await download(info, item, index, cfg, originalName);
         try {
-            GM_setValue(key, { user: info.user, tweetId: info.id, type: item.type, name, savedAt: new Date().toISOString(), mediaId: videoIdentity(item), url: item.url, ext: item.ext, thumbnail: thumbnailURL(item.type === 'photo' ? item.url : item.poster) || thumbnailURL(getRecord(key)?.thumbnail) });
+            GM_setValue(key, { user: info.user, tweetId: info.id, type: item.type, name, savedAt: new Date().toISOString(), mediaId: videoIdentity(item), url: item.url, ext: name.split('.').pop().toLowerCase(), thumbnail: thumbnailURL(item.type === 'photo' ? item.url : item.poster) || thumbnailURL(getRecord(key)?.thumbnail) });
             return 'saved';
         } catch { return 'unrecorded'; }
     }
@@ -439,7 +592,7 @@ Copyright (c) 2026 懶斯
     function originalPath(r) {
         const name = r.name;
         if (typeof name !== 'string' || name.length > 230 || name.split('/').some(part => !part || /^\.{1,2}$/.test(part) || /[<>:"\\|?*\x00-\x1f]/.test(part) || /[. ]$/.test(part) || /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(part))) throw new Error('歷史路徑不合法');
-        if (!(r.type === 'photo' ? /\.(?:jpg|jpeg|png|webp|gif|avif)$/i : /\.mp4$/i).test(name)) throw new Error('歷史副檔名不合法');
+        if (!(r.type === 'photo' ? /\.(?:jpg|jpeg|png|webp|gif|avif)$/i : /\.(?:mp4|gif)$/i).test(name)) throw new Error('歷史副檔名不合法');
         return name;
     }
     // 明確重下載單筆：略過歷史去重，仍共用全域佇列及進行中鎖定。
@@ -450,7 +603,7 @@ Copyright (c) 2026 懶斯
         inFlight.add(r.key);
         try {
             const name = originalPath(r), item = await resolveHistoryMedia(r);
-            if (historyKey(item) !== r.key) throw new Error('媒體識別碼不符');
+            if (historyKey(item,outputGIF(item,settings(),name)) !== r.key) throw new Error('媒體識別碼不符');
             timing.resolveMs = Math.round(now()-timing.start);
             return await enqueue(()=>trackedDownload({user:r.user,id:r.tweetId},item,0,settings(),r.key,name),timing);
         } finally { inFlight.delete(r.key); timing.completeMs=Math.round(now()-timing.start); }
@@ -556,7 +709,7 @@ Copyright (c) 2026 懶斯
         const timing = { start: now(), resolveMs: null, firstDispatchMs: null, fallbackMs: null, completeMs: null, items: 0, failures: 0, missing: 0 };
         perf.last = timing;
         const jobs = [], submitted = [], seen = new Set();
-        let success = 0, failures = 0, skipped = 0, unrecorded = 0;
+        let success = 0, failures = 0, skipped = 0, unrecorded = 0, cancelled = 0, gifError = "";
         const cfg = settings();
         function submit(items, limit = Infinity) {
             let count = 0;
@@ -566,7 +719,7 @@ Copyright (c) 2026 懶斯
                 if (seen.has(key)) continue;
                 seen.add(key); submitted.push(item); count++;
                 const index = submitted.length - 1;
-                const recordKey = historyKey(item);
+                const recordKey = historyKey(item,outputGIF(item,cfg));
                 if (inFlight.has(recordKey) || (cfg.skip && getRecord(recordKey))) { skipped++; continue; }
                 inFlight.add(recordKey);
                 jobs.push(enqueue(async () => {
@@ -576,7 +729,7 @@ Copyright (c) 2026 懶斯
                 }, timing).then(result => {
                     if (result === 'skipped') skipped++;
                     else { success++; if (result === 'unrecorded') unrecorded++; }
-                }, () => { failures++; }).finally(() => inFlight.delete(recordKey)));
+                }, e => { if(e instanceof GIFCancelled) cancelled++; else { failures++; if(outputGIF(item,cfg))gifError=e?.message || "GIF 轉換失敗"; } }).finally(() => inFlight.delete(recordKey)));
             }
             return count;
         }
@@ -620,15 +773,15 @@ Copyright (c) 2026 懶斯
                 timing.fallbackMs = Math.round(now() - t);
             }
             await Promise.all(jobs);
-            timing.items = submitted.length; timing.skipped = skipped; timing.unrecorded = unrecorded; timing.failures = failures; timing.missing = missing;
+            timing.items = submitted.length; timing.skipped = skipped; timing.unrecorded = unrecorded; timing.failures = failures; timing.missing = missing; timing.cancelled = cancelled;
             if (!submitted.length) throw new Error('找不到可下載的 MP4 或圖片，請開啟推文單頁再試');
             // 僅更換固定尺寸圖示；詳細計數放在浮動通知，不占操作列空間。
             const issues = failures + missing + unrecorded;
-            const state = issues ? (success || skipped ? 'partial' : 'error') : success ? 'done' : 'skipped';
-            const details = [success && `下載 ${success}`, skipped && `跳過 ${skipped}`, failures && `失敗 ${failures}`, missing && `缺少 MP4 ${missing}`, unrecorded && `未寫入歷史 ${unrecorded}`].filter(Boolean).join(' · ');
-            const label = state === 'skipped' ? '已保存／正在下載，略過重複媒體' : state === 'partial' ? '部分媒體未完成或未記錄' : state === 'error' ? '下載失敗' : '下載完成';
+            const state = issues ? (success || skipped ? 'partial' : 'error') : success ? 'done' : cancelled ? 'idle' : 'skipped';
+            const details = [success && `下載 ${success}`, skipped && `跳過 ${skipped}`, cancelled && `已取消 GIF 轉換 ${cancelled}`, failures && `失敗 ${failures}`, missing && `缺少 MP4 ${missing}`, unrecorded && `未寫入歷史 ${unrecorded}`, gifError].filter(Boolean).join(' · ');
+            const label = state === 'idle' ? '已取消 GIF 轉換' : state === 'skipped' ? '已保存／正在下載，略過重複媒體' : state === 'partial' ? '部分媒體未完成或未記錄' : state === 'error' ? '下載失敗' : '下載完成';
             setState(button, state, `${label}：${details}`);
-            toast(state === 'skipped' ? `無需重複下載 · ${details}` : state === 'done' ? `✓ ${details}` : `⚠ ${details}`);
+            toast(state === 'idle' ? details : state === 'skipped' ? `無需重複下載 · ${details}` : state === 'done' ? `✓ ${details}` : `⚠ ${details}`);
         } catch (error) {
             setState(button, 'error', '下載失敗'); toast(error.message || '下載失敗');
         } finally {
@@ -681,8 +834,8 @@ Copyright (c) 2026 懶斯
         d.dataset.xmdUi = ''; d.dataset.xmdPanel = '';
         const top = element('header', null, d); element('h2', title, top);
         const close = element('button', '關閉', top); close.onclick = () => d.close();
-        d.addEventListener('close', () => d.remove());
-        d.showModal(); return d;
+        d.addEventListener('close', () => {attachGIFProgress();d.remove();});
+        d.showModal(); attachGIFProgress(); return d;
     }
     function showSettings() {
         const d = panel('X Media Downloader · 設定'), cfg = settings();
@@ -717,19 +870,25 @@ Copyright (c) 2026 懶斯
         element('p','檔名範例：{user}_{tweet_id}_{index}；資料夾範例：X/{user}/{type}。日期是下載當日，不是發文日期；副檔名由程式附加。',guide);
         element('p','資料夾建議使用油猴 Browser API 下載模式；瀏覽器可能調整實際檔名。',d);
         const label = element('label',null,d), skip = element('input',null,label); skip.type='checkbox'; skip.checked=cfg.skip; skip.dataset.xmdField='skip'; label.append(' 自動跳過已有成功紀錄的媒體');
+        const gifLabel=element('label','X GIF 貼文儲存格式',d), gifFormat=element('select',null,gifLabel);gifFormat.dataset.xmdField='gifFormat';
+        for(const [value,text] of [['mp4','MP4（快速、原始影片）'],['gif','GIF（本機轉換）']]){const opt=element('option',text,gifFormat);opt.value=value;}
+        gifFormat.value=cfg.gifFormat==='gif'?'gif':'mp4';
+        const warnLabel=element('label',null,d), gifWarn=element('input',null,warnLabel);gifWarn.type='checkbox';gifWarn.checked=cfg.gifWarn!==false;gifWarn.dataset.xmdField='gifWarn';warnLabel.append(' 顯示 GIF 轉換警告（大檔案或長影片）');
+        element('p','關閉警告只會略過確認視窗，不解除轉換上限；轉換進度仍會顯示。',d);
+        element('p','GIF 轉換：來源最多 24 MiB／15 秒，輸出最多 32 MiB、長邊 480 px、10 FPS、256 色，無聲音。啟用警告時，來源達 10 MiB 或 10 秒會先詢問是否繼續；GIF 可能較大、畫質下降、轉換耗時。需要支援 Blob 下載的 Tampermonkey。一般 MP4 下載不受影響。',d);
         const preview = element('p',null,d); preview.dataset.xmdPreview=''; preview.setAttribute('role','status');
-        const values = () => ({file:file.value,folder:folder.value,skip:skip.checked});
+        const values = () => ({file:file.value,folder:folder.value,skip:skip.checked,gifFormat:gifFormat.value,gifWarn:gifWarn.checked});
         function refresh() { try { const c=values();validateTemplates(c);preview.textContent='預覽：'+filename({user:'example',id:'123456789'},{type:'photo',key:'photo:ABC',ext:'jpg'},0,'jpg',c); } catch(e) { preview.textContent=e.message; } }
         file.oninput=folder.oninput=refresh; refresh();
         const save=element('button','儲存設定',d); save.dataset.xmdSave=''; save.onclick=()=>{try {const c=values();validateTemplates(c);GM_setValue(SETTINGS,c);d.close();toast('設定已儲存');}catch(e){preview.textContent=e.message;}};
-        const reset=element('button','恢復預設',d); reset.onclick=()=>{file.value=defaults.file;folder.value=defaults.folder;skip.checked=defaults.skip;refresh();};
+        const reset=element('button','恢復預設',d); reset.onclick=()=>{file.value=defaults.file;folder.value=defaults.folder;skip.checked=defaults.skip;gifFormat.value=defaults.gifFormat;gifWarn.checked=defaults.gifWarn;refresh();};
     }
     // 固定尺寸、延遲載入的縮圖；錯誤時顯示替代文字而非破圖。
     function historyPreview(row, r) {
         const frame=element('div',null,row); frame.dataset.xmdThumbnail='';
         const fallback=element('span',r.type==='photo'?'圖片':r.type==='gif'?'GIF':'影片',frame);
         fallback.dataset.xmdThumbnailFallback='';
-        const badge=element('span',r.type==='photo'?'':r.type==='gif'?'GIF':'▶',frame);badge.dataset.xmdThumbnailBadge='';
+        const badge=element('span',r.type==='photo'?'':r.type==='gif'||r.ext==='gif'?'GIF':'▶',frame);badge.dataset.xmdThumbnailBadge='';
         const url=historyThumbnail(r);
         if (url) {
             const img=element('img',null,frame);img.alt='媒體縮圖';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';
@@ -781,6 +940,24 @@ Copyright (c) 2026 懶斯
                 }
                 const again=element('button','重新下載',actions);again.dataset.xmdRedownload='';
                 const del=element('button','移除紀錄',actions);del.dataset.xmdRemove='';
+                if(['gif','video'].includes(r.type) && /\.mp4$/i.test(r.name)) {
+                    const convert=element('button','轉存 GIF',actions);convert.dataset.xmdConvertGif='';convert.title='本機轉換：GIF 可能更大、無聲音、畫質下降；來源最多 24 MiB／15 秒。啟用警告時，大檔或長影片會先詢問。';
+                    const key=HISTORY+encodeURIComponent(r.mediaId)+'.gif';
+                    convert.disabled=pending.has(r.key)||inFlight.has(key);
+                    convert.onclick=async()=>{
+                        if(inFlight.has(key)||pending.has(r.key))return;
+                        if(getRecord(key)&&settings().skip){notice.textContent='已保存 GIF；請在 GIF 紀錄按重新下載';return;}
+                        pending.add(r.key);inFlight.add(key);notice.textContent='正在轉存 GIF…';render();
+                        const timing={start:now(),firstDispatchMs:null};
+                        try{
+                            const name=originalPath(r).replace(/\.mp4$/i,'.gif'),item=await resolveHistoryMedia(r);
+                            if(historyKey(item,true)!==key)throw new Error('媒體識別碼不符');
+                            const result=await enqueue(()=>trackedDownload({user:r.user,id:r.tweetId},item,0,settings(),key,name),timing);
+                            notice.textContent=result==='saved'?'GIF 轉存完成':'GIF 已下載，但未能更新歷史紀錄';
+                        }catch(e){notice.textContent=e instanceof GIFCancelled?'已取消 GIF 轉換，原 MP4 紀錄保留':'GIF 轉存失敗：'+(e.message||'未知錯誤');}
+                        finally{pending.delete(r.key);inFlight.delete(key);entries=records();if(d.isConnected&&d.open)render();else toast(notice.textContent);}
+                    };
+                }
                 again.disabled=del.disabled=pending.has(r.key);
                 if(pending.has(r.key)) again.textContent='下載中…';
                 again.onclick=async()=>{
@@ -790,7 +967,7 @@ Copyright (c) 2026 懶斯
                         const result=await redownloadHistory(r);
                         notice.textContent=result==='saved'?'重新下載完成：'+r.name:'下載完成，但未能更新歷史紀錄';
                         if(!d.isConnected||!d.open) toast(notice.textContent);
-                    } catch(e){notice.textContent='重新下載失敗：'+(e.message||'未知錯誤');if(!d.isConnected||!d.open)toast(notice.textContent);}
+                    } catch(e){notice.textContent=e instanceof GIFCancelled?'已取消 GIF 轉換，原紀錄保留':'重新下載失敗：'+(e.message||'未知錯誤');if(!d.isConnected||!d.open)toast(notice.textContent);}
                     finally{pending.delete(r.key);entries=records();if(d.isConnected&&d.open)render();}
                 };
                 del.onclick=()=>{if(inFlight.has(r.key)){notice.textContent='此媒體正在下載，請完成後再移除';return;}GM_deleteValue(r.key);notice.textContent='已移除紀錄，可再次下載此媒體；本機檔案未刪除';entries=records();render();};
@@ -850,6 +1027,10 @@ Copyright (c) 2026 懶斯
             [data-xmd-history-status]:empty{display:none}
             [data-xmd-history-status]{padding:8px 10px;border-radius:8px;background:#1d9bf012;overflow-wrap:anywhere}
             [data-xmd-panel] a{color:#1d9bf0;margin-right:8px}
+            [data-xmd-gif-progress]{position:fixed;right:16px;bottom:80px;width:min(310px,calc(100vw - 32px));padding:12px 14px;box-sizing:border-box;background:#202832;color:#fff;border:1px solid #71767b;border-radius:14px;box-shadow:0 3px 16px #0005;font:13px/1.5 system-ui,sans-serif;z-index:2147483647;pointer-events:none;text-align:left}
+            [data-xmd-gif-progress] strong{font-size:14px}
+            [data-xmd-gif-file]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8;margin:3px 0}
+            [data-xmd-gif-progress] progress{display:block;width:100%;height:10px;margin-top:8px;accent-color:#1d9bf0}
             [data-xmd-toast]{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);max-width:min(90vw,640px);padding:8px 14px;border-radius:18px;background:#202832;color:#fff;box-shadow:0 3px 16px #0005;font:13px/1.5 system-ui,sans-serif;z-index:2147483647;pointer-events:none;box-sizing:border-box;text-align:center;overflow-wrap:anywhere}`;
         (document.head || document.documentElement).append(style);
         // JSON script 標籤是另一種初始資料來源；只解析含媒體欄位的內容。
@@ -877,7 +1058,7 @@ Copyright (c) 2026 懶斯
         // 只顯示計數，不包含推文、媒體網址或登入資料。
         const { start, ...last } = perf.last || {};
         const metrics = { ...counts, nativeButtons: document.querySelectorAll('[data-xmd-placement="native"]').length, queued: queue.length, active: perf.active, peak: perf.peak, ...last };
-        alert('X Media Downloader 1.2.3\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
+        alert('X Media Downloader 1.2.6\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
     });
     }
 })();

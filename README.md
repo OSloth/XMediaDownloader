@@ -2,7 +2,7 @@
 
 **一鍵下載 X（Twitter）的原尺寸圖片、影片與 GIF，輕鬆管理你的媒體收藏。**
 
-![Version](https://img.shields.io/badge/version-1.2.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange) ![Ads](https://img.shields.io/badge/ads-none-success)
+![Version](https://img.shields.io/badge/version-1.2.6-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange) ![Ads](https://img.shields.io/badge/ads-none-success)
 
 [安裝腳本](#安裝方式) · [功能特色](#功能特色) · [使用教學](#使用教學) · [常見問題](#常見問題) · [問題回報](https://github.com/OSloth/XMediaDownloader/issues)
 
@@ -15,12 +15,12 @@ X Media Downloader 是一款專為 X 網頁版設計的 Tampermonkey（油猴）
 | 功能 | 說明 |
 | --- | --- |
 | 原尺寸圖片 | 直接保存 X CDN 提供的原尺寸圖片，不透過 Canvas 重新壓縮。 |
-| 影片與 GIF | 直接下載 MP4；有多種 MP4 畫質資訊時優先選擇最高位元率版本。GIF 以 MP4 保存。 |
+| 影片與 GIF | 直接下載 MP4；有多種 MP4 畫質資訊時優先選擇最高位元率版本。X 的 GIF 可選 MP4 或本機轉換為 GIF。 |
 | 原生介面 | 下載圖示融入推文操作列，支援 X 的動態頁面；狀態及浮動提示不擠壓操作列。 |
 | 快速下載 | 預先解析可取得的媒體資訊，最多三個下載工作同時執行。 |
 | 自訂檔名及資料夾 | 自由組合帳號、推文 ID、媒體類型、日期等變數，並即時預覽路徑。 |
-| 重複偵測 | 自動跳過已有成功下載紀錄的媒體，不因更換檔名或資料夾而失效。 |
-| 下載歷史 | 支援縮圖、影片封面、搜尋、類型篩選、重新下載與移除紀錄。 |
+| 重複偵測 | 自動跳過已有成功下載紀錄的媒體，不因更換檔名或資料夾而失效；同一影片的 MP4 與轉換 GIF 分開記錄。 |
+| 下載歷史 | 支援縮圖、影片封面、搜尋、類型篩選、重新下載、轉存 GIF 與移除紀錄。 |
 | 隱私保護 | 設定及下載歷史保存在油猴的本機儲存空間，不上傳至第三方服務。 |
 
 ## 安裝方式
@@ -53,6 +53,19 @@ X Media Downloader 是一款專為 X 網頁版設計的 Tampermonkey（油猴）
 3. 等待下載完成，頁面下方將顯示下載結果。
 
 同一則推文內的多個媒體會一併處理，已取得網址的媒體不需要等待其他媒體完成解析。若無法找到原生操作列，腳本會嘗試顯示備用下載圖示。
+
+### GIF 輸出格式
+
+在 **X Media Downloader：設定 → X GIF 貼文儲存格式** 中選擇：
+
+- **MP4（預設）**：直接下載 X 提供的原始影片，速度較快。
+- **GIF（本機轉換）**：將 X 的 GIF 影片轉為真正的 `.gif` 動畫檔，不需要第三方轉檔網站。
+
+一般影片仍直接下載 MP4；若要將一般短影片轉為 GIF，在下載歷史的 MP4 紀錄點擊 **轉存 GIF** 即可。原 MP4 紀錄與檔案不會被覆蓋。此功能重新取得 X CDN 的來源影片，並非讀取本機硬碟上的 MP4。
+
+轉換限制：來源 MP4 最大 24 MiB、最長 15 秒；輸出長邊最多 480 px（不放大）、10 FPS、256 色固定色盤、循環播放、無音訊，最多 32 MiB。超出限制或轉換失敗會顯示錯誤，可改用 MP4。預設來源達 10 MiB 或 10 秒時，會在取得來源影片後、編碼前顯示大小、時長及風險，詢問是否繼續。可在設定取消勾選「顯示 GIF 轉換警告」，關閉確認視窗但不解除任何轉換上限。取消不寫入新紀錄，也不影響既有 MP4。GIF 可能比 MP4 更大，且會降低畫質、色彩、幀率並移除音訊；轉換期間 CPU 和記憶體使用量可能增加。建議使用支援 Blob 下載的 Tampermonkey（官方文件標示 v5.4.6226 起），並允許 GIF 副檔名下載。
+
+轉換時會顯示獨立的浮動進度條：取得來源 MP4（可得總大小時顯示百分比）、讀取影片資訊、等待確認（如需）、逐幀編碼（已完成幀數／總幀數與百分比）、儲存 GIF。來源大小未知或儲存時顯示不定進度，不估算整體百分比。結束、取消或失敗時自動收起；關閉歷史面板不會中止轉換。進度不占用推文操作列，也不受警告開關影響。
 
 ### 自訂檔名及資料夾
 
@@ -149,7 +162,7 @@ Downloads/
 <details>
 <summary><strong>為什麼 GIF 下載後是 MP4？</strong></summary>
 
-X 的 GIF 媒體通常以影片格式提供，本腳本直接保存可取得的 MP4，不額外轉換為 .gif 檔案。
+X 的 GIF 媒體通常以影片格式提供，預設保存 MP4。可在設定切換至 GIF，或在歷史紀錄點擊「轉存 GIF」。GIF 轉換需要時間、可能增加檔案大小、降低色彩及畫質，且無音訊。預設來源達 10 MiB 或 10 秒時會顯示確認提示（可在設定關閉）；超過 24 MiB 或 15 秒則拒絕轉換。若只希望保存原始畫質，建議保留 MP4。
 
 </details>
 
@@ -201,14 +214,14 @@ X 的 GIF 媒體通常以影片格式提供，本腳本直接保存可取得的 
 
 ## 版本紀錄
 
-目前版本：**v1.2.3**
+目前版本：**v1.2.6**
 
 完整更新內容請參閱 [CHANGELOG.md](CHANGELOG.md)。開發及發布相關說明請參閱 [PUBLISH.md](PUBLISH.md)。
 
 <details>
 <summary>開發與測試</summary>
 
-腳本主程式為 `XMediaDownloader.user.js`，無須安裝額外的 JavaScript 程式庫。開發測試使用 Python、Playwright 與 Chromium，模擬 X DOM 和油猴 API，不會下載真實推文。
+腳本主程式為 `XMediaDownloader.user.js`，無須安裝額外的 JavaScript 程式庫。開發測試使用 Python、Playwright 與 Chromium，模擬 X DOM 和油猴 API，不會下載真實推文。GIF 測試使用合成 MP4 素材及 Pillow 驗證輸出動畫。
 
 ```bash
 node --check XMediaDownloader.user.js
