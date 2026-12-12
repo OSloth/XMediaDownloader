@@ -6,6 +6,8 @@
 
 **免費個人使用、無廣告、無追蹤，不需跳轉第三方下載網站。**
 
+[![Greasy Fork 安裝](https://img.shields.io/badge/Greasy%20Fork-%E5%AE%89%E8%A3%9D%E8%85%B3%E6%9C%AC-990000?style=for-the-badge)](https://greasyfork.org/zh-TW/scripts/610522-x-media-downloader) [![GitHub 安裝](https://img.shields.io/badge/GitHub-%E5%AE%89%E8%A3%9D%E8%85%B3%E6%9C%AC-24292f?style=for-the-badge)](https://raw.githubusercontent.com/OSloth/XMediaDownloader/main/XMediaDownloader.user.js)
+
 [安裝方式](#安裝方式) · [使用教學](#使用教學) · [自訂檔名及資料夾](#自訂檔名及資料夾) · [下載歷史](#下載歷史) · [常見問題](#常見問題)
 
 ## 功能特色
@@ -21,7 +23,9 @@
 ## 安裝方式
 
 1. 前往 [Tampermonkey 官方網站](https://www.tampermonkey.net/)，安裝最新版瀏覽器擴充功能。
-2. 點擊 **[安裝 X Media Downloader（GitHub）](https://raw.githubusercontent.com/OSloth/XMediaDownloader/main/XMediaDownloader.user.js)**。
+2. 選擇以下任一官方安裝管道（擇一即可）：
+   - **[Greasy Fork 安裝（推薦）](https://greasyfork.org/zh-TW/scripts/610522-x-media-downloader)**：進入腳本頁面後點擊「安裝此腳本」。
+   - **[GitHub 安裝](https://raw.githubusercontent.com/OSloth/XMediaDownloader/main/XMediaDownloader.user.js)**：直接開啟 Tampermonkey 安裝畫面。
 3. 在 Tampermonkey 安裝畫面確認並安裝腳本。
 4. 開啟或重新整理 [X](https://x.com/)，即可開始使用。
 
