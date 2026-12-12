@@ -1,7 +1,8 @@
 // ==UserScript==
 // @name         X Media Downloader
+// @name:en      X Media Downloader
 // @namespace    urn:local:x-media-downloader
-// @version      1.5.0
+// @version      1.5.1
 // @description  一鍵下載 X/Twitter 原尺寸圖片、影片、GIF 與動態 WebP；無廣告、無第三方下載服務。
 // @description:en Download original images and videos from X/Twitter, or convert videos to GIF and animated WebP. No ads or third-party download services.
 // @author       懶斯
@@ -1382,7 +1383,7 @@ Copyright (c) 2026 懶斯
         // 只顯示計數，不包含推文、媒體網址或登入資料。
         const { start, ...last } = perf.last || {};
         const metrics = { ...counts, nativeButtons: document.querySelectorAll('[data-xmd-placement="native"]').length, queued: queue.length, active: perf.active, peak: perf.peak, ...last };
-        alert('X Media Downloader 1.5.0\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
+        alert('X Media Downloader 1.5.1\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
     });
     }
 })();
