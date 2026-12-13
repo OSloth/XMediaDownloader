@@ -454,7 +454,7 @@ Copyright (c) 2026 懶斯
     const GIF_WARN = { seconds: 10, input: 10 * 1024 * 1024 };
     const mib = bytes => (bytes / (1024 * 1024)).toFixed(1);
     class GIFCancelled extends Error {
-        constructor() { super(trUI('已取消 GIF 轉換', "GIF conversion cancelled")); }
+        constructor() { super(trUI('已取消下載或轉換', "Download or conversion cancelled")); }
     }
     // 實際大小與時長確認後、逐幀編碼前才詢問；小檔案不增加操作步驟。
     function confirmLargeGIF(size, duration, w, h, cfg, fps, format = 'gif') {
@@ -580,24 +580,28 @@ Copyright (c) 2026 懶斯
             try{action();}catch(e){clean();reject(e);}
         });
     }
-    // 轉換進度獨立於推文操作列；若歷史或設定對話框開啟，移入其 top layer。
-    // 同時只顯示正在處理的 GIF，來源未知總量時用不定進度，不捏造百分比。
-    let gifProgress = null;
-    function attachGIFProgress() {
-        if (!gifProgress) return;
+    // MP4 與動畫共用進度容器；每項工作獨立顯示，避免併發下載互相覆蓋。
+    // 對話框開啟時移入 top layer；未知來源總量時顯示不定進度。
+    let progressStack = null;
+    function attachMediaProgress() {
+        if (!progressStack) return;
         const host = document.querySelector('[data-xmd-panel][open]') || document.body;
-        if (gifProgress.parentNode !== host) host.append(gifProgress);
+        if (progressStack.parentNode !== host) host.append(progressStack);
     }
-    function startGIFProgress(name, label = 'GIF') {
-        const node = element('div',null); node.dataset.xmdUi=''; node.dataset.xmdGifProgress='';
-        element('strong',label+trUI(' 轉換中', " conversion in progress"),node);
+    function startMediaProgress(name, label = 'GIF') {
+        if (!progressStack) {
+            progressStack=element('div',null);progressStack.dataset.xmdUi='';progressStack.dataset.xmdProgressStack='';
+        }
+        const direct=label==='MP4';
+        const node=element('div',null,progressStack);node.dataset.xmdUi='';node.dataset.xmdGifProgress='';node.dataset.xmdMediaFormat=label;
+        element('strong',label+(direct?trUI(' 下載中', " download in progress"):trUI(' 轉換中', " conversion in progress")),node);
         const file=element('div',name,node);file.dataset.xmdGifFile='';file.title=name;
         const status=element('div',null,node);status.dataset.xmdGifStatus='';status.setAttribute('role','status');
         const bar=element('progress',null,node);bar.max=100;bar.setAttribute('aria-label',label+trUI(' 目前階段進度', " current stage progress"));
         const controller=new AbortController();
-        const cancel=element('button',trUI('取消轉換', "Cancel conversion"),node);cancel.type='button';cancel.dataset.xmdGifCancel='';
+        const cancel=element('button',direct?trUI('取消下載', "Cancel download"):trUI('取消轉換', "Cancel conversion"),node);cancel.type='button';cancel.dataset.xmdGifCancel='';
         cancel.onclick=()=>{cancel.disabled=true;controller.abort();};
-        gifProgress=node;attachGIFProgress();
+        attachMediaProgress();
         return {
             signal:controller.signal,
             update(stage,text,percent=null) {
@@ -607,7 +611,10 @@ Copyright (c) 2026 懶斯
                 if (percent===null) bar.removeAttribute('value');
                 else bar.value=Math.max(0,Math.min(100,percent));
             },
-            close() {node.remove();if(gifProgress===node)gifProgress=null;}
+            close() {
+                node.remove();
+                if(progressStack&&!progressStack.childElementCount){progressStack.remove();progressStack=null;}
+            }
         };
     }
     // 油猴的二進位回應可能來自不同 JS realm，不能依賴 instanceof Blob。
@@ -770,7 +777,7 @@ Copyright (c) 2026 懶斯
         // 將儲存階段也納入序列，避免下一個轉換覆蓋目前的進度。
         const job=gifTail.then(async()=>{
             const format=/\.webp$/i.test(name)?'webp':'gif', label=format==='webp'?'WebP':'GIF';
-            const progress=startGIFProgress(name,label);
+            const progress=startMediaProgress(name,label);
             try {
                 const blob=await convertGIF(info,item,cfg,progress,format);
                 progress.update('save',trUI('編碼完成，正在儲存 ', "Encoding complete; saving ")+label+'…');
@@ -789,11 +796,18 @@ Copyright (c) 2026 懶斯
         if (item.type !== 'photo') {
             const name = originalName || filename(info, item, index, 'mp4', cfg);
             // 重用既有影片來源取得／相容備援及同媒體 ID 檢查；不重新編碼 MP4。
-            const progress = { signal: new AbortController().signal, update() {} };
-            let blob;
-            try { blob = await acquireGIFSource(info, item, progress); }
-            catch (e) { throw new Error(String(e.message || e).replaceAll('GIF', 'MP4')); }
-            return downloadNative(blob, name);
+            const progress = startMediaProgress(name,'MP4');
+            try {
+                progress.update('source',trUI('正在取得 MP4…', "Retrieving MP4…"));
+                const blob = await acquireGIFSource(info, item, progress);
+                // 來源接收完成後仍須檢查取消；交給瀏覽器後不宣稱可取消或確認落盤。
+                if(progress.signal.aborted)throw new GIFCancelled();
+                progress.update('save',trUI(`已接收 ${mib(blob.size)} MiB，正在送出下載…`, `Received ${mib(blob.size)} MiB; submitting download…`));
+                return await downloadNative(blob, name);
+            } catch(e) {
+                if(e instanceof GIFCancelled)throw e;
+                throw new Error(String(e.message || e).replaceAll('GIF 來源影片','MP4 影片').replaceAll('GIF source video','MP4 video'));
+            } finally {progress.close();}
         }
         // 圖片亦走相同儲存入口；由實際 MIME 決定副檔名，不把其他格式偽裝成 JPG。
         const r = await request({ method: 'GET', url: u.href, responseType: 'blob', timeout: 120000 });
@@ -1061,8 +1075,8 @@ Copyright (c) 2026 懶斯
             // 僅更換固定尺寸圖示；詳細計數放在浮動通知，不占操作列空間。
             const issues = failures + missing + unrecorded;
             const state = issues ? (success || skipped ? 'partial' : 'error') : success ? 'done' : cancelled ? 'idle' : 'skipped';
-            const details = [success && trUI(`已送出下載 ${success}`, `Download requests sent: ${success}`), skipped && trUI(`處理中 ${skipped}`, `In progress ${skipped}`), cancelled && trUI(`已取消 ${cfg.mediaOutput==='webp'?'WebP':'GIF'} 轉換 ${cancelled}`, `Cancelled ${cfg.mediaOutput==='webp'?'WebP':'GIF'} conversion: ${cancelled}`), failures && trUI(`失敗 ${failures}`, `Failed ${failures}`), missing && trUI(`缺少 MP4 ${missing}`, `Missing MP4 ${missing}`), unrecorded && trUI(`未寫入歷史 ${unrecorded}`, `Not recorded ${unrecorded}`), downloadError].filter(Boolean).join(' · ');
-            const label = state === 'idle' ? (cfg.mediaOutput==='webp'?trUI('已取消 WebP 轉換', "WebP conversion cancelled"):trUI('已取消 GIF 轉換', "GIF conversion cancelled")) : state === 'skipped' ? trUI('此媒體正在處理中，請勿重複提交', "This media is already being processed") : state === 'partial' ? trUI('部分媒體未完成或未記錄', "Some media could not be saved or recorded") : state === 'error' ? trUI('下載失敗', "Download failed") : trUI('已送出下載', "Download requested");
+            const details = [success && trUI(`已送出下載 ${success}`, `Download requests sent: ${success}`), skipped && trUI(`處理中 ${skipped}`, `In progress ${skipped}`), cancelled && trUI(`已取消 ${cancelled} 項工作`, `Cancelled tasks: ${cancelled}`), failures && trUI(`失敗 ${failures}`, `Failed ${failures}`), missing && trUI(`缺少 MP4 ${missing}`, `Missing MP4 ${missing}`), unrecorded && trUI(`未寫入歷史 ${unrecorded}`, `Not recorded ${unrecorded}`), downloadError].filter(Boolean).join(' · ');
+            const label = state === 'idle' ? trUI('已取消下載或轉換', "Download or conversion cancelled") : state === 'skipped' ? trUI('此媒體正在處理中，請勿重複提交', "This media is already being processed") : state === 'partial' ? trUI('部分媒體未完成或未記錄', "Some media could not be saved or recorded") : state === 'error' ? trUI('下載失敗', "Download failed") : trUI('已送出下載', "Download requested");
             setState(button, state, `${label}：${details}`);
             toast(state === 'idle' ? details : state === 'skipped' ? trUI(`已有工作進行中 · ${details}`, `Already in progress · ${details}`) : state === 'done' ? `✓ ${details}` : `⚠ ${details}`);
         } catch (error) {
@@ -1175,8 +1189,8 @@ Copyright (c) 2026 懶斯
         let startedOutside=false;
         d.addEventListener('pointerdown',e=>{startedOutside=outside(e);});
         d.addEventListener('click',e=>{if(startedOutside&&outside(e))d.close();startedOutside=false;});
-        d.addEventListener('close', () => {attachGIFProgress();d.remove();});
-        d.showModal(); attachGIFProgress(); return d;
+        d.addEventListener('close', () => {attachMediaProgress();d.remove();});
+        d.showModal(); attachMediaProgress(); return d;
     }
     function showSettings() {
         const d = panel(trUI('X Media Downloader · 設定', "X Media Downloader · Settings")), cfg = settings();
@@ -1323,7 +1337,7 @@ Copyright (c) 2026 懶斯
                         const result=await redownloadHistory(r);
                         notice.textContent=result==='saved'?trUI('重新下載完成：', "Download complete: ")+r.name:result==='submitted'?trUI('已送出重新下載：', "Download requested: ")+r.name:trUI('已送出下載，但未能更新歷史紀錄', "Download requested, but history could not be updated");
                         if(!d.isConnected||!d.open) toast(notice.textContent);
-                    } catch(e){notice.textContent=e instanceof GIFCancelled?trUI('已取消 ', "Cancelled ")+(/\.webp$/i.test(r.name)?'WebP':'GIF')+trUI(' 轉換，原紀錄保留', " conversion; original record retained"):trUI('重新下載失敗：', "Download failed: ")+(e.message||trUI('未知錯誤', "Unknown error"));if(!d.isConnected||!d.open)toast(notice.textContent);}
+                    } catch(e){notice.textContent=e instanceof GIFCancelled?trUI('已取消下載或轉換，原紀錄保留', "Download or conversion cancelled; original record retained"):trUI('重新下載失敗：', "Download failed: ")+(e.message||trUI('未知錯誤', "Unknown error"));if(!d.isConnected||!d.open)toast(notice.textContent);}
                     finally{pending.delete(r.key);entries=records();if(d.isConnected&&d.open)render();}
                 };
                 del.onclick=()=>{if(inFlight.has(r.key)){notice.textContent=trUI('此媒體正在下載，請完成後再移除', "This media is downloading; wait before removing its record");return;}GM_deleteValue(r.key);notice.textContent=trUI('已移除紀錄；本機檔案未刪除', "Record removed; local file not deleted");entries=records();render();};
@@ -1390,7 +1404,8 @@ Copyright (c) 2026 懶斯
             [data-xmd-history-status]:empty{display:none}
             [data-xmd-history-status]{padding:8px 10px;border-radius:8px;background:#1d9bf012;overflow-wrap:anywhere}
             [data-xmd-panel] a{color:#1d9bf0;margin-right:8px}
-            [data-xmd-gif-progress]{position:fixed;right:16px;bottom:80px;width:min(310px,calc(100vw - 32px));padding:12px 14px;box-sizing:border-box;background:#202832;color:#fff;border:1px solid #71767b;border-radius:14px;box-shadow:0 3px 16px #0005;font:13px/1.5 system-ui,sans-serif;z-index:2147483647;pointer-events:auto;text-align:left}
+            [data-xmd-progress-stack]{position:fixed;right:16px;bottom:80px;width:min(310px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow:auto;display:flex;flex-direction:column;gap:8px;z-index:2147483647;pointer-events:auto}
+            [data-xmd-gif-progress]{flex-shrink:0;width:100%;padding:12px 14px;box-sizing:border-box;background:#202832;color:#fff;border:1px solid #71767b;border-radius:14px;box-shadow:0 3px 16px #0005;font:13px/1.5 system-ui,sans-serif;z-index:2147483647;pointer-events:auto;text-align:left}
             [data-xmd-gif-progress] strong{font-size:14px}
             [data-xmd-gif-file]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8;margin:3px 0}
             [data-xmd-gif-progress] button{display:block;margin:9px 0 0 auto;padding:4px 12px;border:1px solid #71767b;border-radius:16px;background:transparent;color:#fff;font:inherit;cursor:pointer}
