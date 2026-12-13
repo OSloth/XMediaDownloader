@@ -4,7 +4,7 @@
 
 A one-click video and image downloader for X (Twitter), supporting original-size images, MP4 video downloads and GIF or animated WebP conversion.
 
-![Version](https://img.shields.io/badge/version-1.5.2-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **Free for personal use. No ads, tracking or third-party download sites.**
 
@@ -107,7 +107,7 @@ Date variables refer to the download date, not the post date.
 
 </details>
 
-> Folder paths are relative to the browser download directory. Use Tampermonkey's Browser API download mode and allow the required file extensions.
+> Folder paths are relative to the browser download directory. Without a folder, the browser-native download requests the configured filename. For subfolders, use Tampermonkey's Browser API download mode and allow the required file extensions. MP4 and image downloads obtain the full media data before handing it to the browser; large files may need more temporary storage and time. If batch downloads are blocked, allow automatic multiple downloads for X in your browser.
 
 ## Download history
 
@@ -121,7 +121,7 @@ Open Download history from a post's download menu to see image thumbnails and vi
 | Remove record | Remove the history entry, not the local file. |
 | Clear all records | Clear download history without deleting local files. |
 
-You can download or convert the same media again without removing its record. Saving the same format successfully updates the existing record. History reflects previously successful downloads, not whether files still exist. Thumbnails and repeat downloads depend on the availability of the original media.
+You can download or convert the same media again without removing its record. Submitting the same format again updates the existing record. Native downloads have no disk-write completion callback; history distinguishes requests sent to the browser from completion reported by Tampermonkey. It shows the requested filename and cannot verify actual files on disk. Thumbnails and repeat downloads depend on the availability of the original media.
 
 ## FAQ
 
@@ -149,7 +149,7 @@ Increase resolution and sampling frame rate in Settings if appropriate. Higher s
 <details>
 <summary><strong>Why doesn't the filename or folder match my settings?</strong></summary>
 
-Check Tampermonkey's Browser API download mode, allowed file extensions and your browser's download settings. The browser may adjust names, resolve filename conflicts or restrict subfolders.
+For subfolders, check Tampermonkey's Browser API mode and allowed extensions. Also check browser download settings, other download extensions and filename conflicts. The browser may adjust names, resolve filename conflicts or restrict subfolders.
 
 </details>
 

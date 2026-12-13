@@ -58,7 +58,7 @@ Folder examples:
 
 Leave the folder template blank to save directly to the download directory. The naming guide in Settings lets you insert variables and preview paths. Available variables are `{user}`, `{tweet_id}`, `{media_id}`, `{type}`, `{index}`, `{date}`, `{year}`, `{month}` and `{day}`. Dates refer to the download date.
 
-Use Tampermonkey's Browser API download mode and allow the required file extensions. Folders are relative to your browser download directory.
+Without a folder, the browser-native download requests the configured filename. For subfolders, use Tampermonkey's Browser API download mode and allow the required file extensions. Folders are relative to your browser download directory. MP4 and image downloads obtain the full media data before handing it to the browser; large files may need more temporary storage and time. If batch downloads are blocked, allow automatic multiple downloads for X in your browser.
 
 ## Download history
 
@@ -69,7 +69,7 @@ Browse thumbnails and covers, search by username, filename or post ID and filter
 - **Convert to GIF / WebP:** Convert from an MP4 entry without removing its original record or file.
 - **Remove record / Clear all records:** Remove history without deleting local files.
 
-Previous downloads do not block new downloads or conversions. A successful repeat download updates the existing record for that format. History does not verify whether a file still exists on disk.
+Previous downloads do not block new downloads or conversions. A repeat download request updates the existing record for that format. Native browser downloads have no disk-write completion callback; history distinguishes requests sent from completion reported by Tampermonkey. It shows the requested filename and cannot verify files on disk.
 
 ## FAQ
 
@@ -79,7 +79,7 @@ Previous downloads do not block new downloads or conversions. A successful repea
 
 **Animation quality differs from the source?** Adjust resolution and frame rate. Higher sampling cannot create new source frames. Choose animated WebP or MP4 for better colors. Some viewers do not support animated WebP.
 
-**Unexpected filenames or folders?** Check Tampermonkey's download mode, permitted extensions and browser download settings.
+**Unexpected filenames or folders?** For subfolders, check Tampermonkey's Browser API mode and permitted extensions. Also check browser download settings and other download extensions.
 
 **Missing thumbnails or repeat download failures?** Original media may be unavailable. For older video records, try Get thumbnail.
 

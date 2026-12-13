@@ -4,7 +4,7 @@
 
 一鍵下載 X（Twitter／推特）網頁版的原尺寸圖片及 MP4 影片，並支援 GIF 與動態 WebP 轉存。
 
-![Version](https://img.shields.io/badge/version-1.5.2-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **免費個人使用、無廣告、無追蹤，不需跳轉第三方下載網站。**
 
@@ -111,7 +111,7 @@
 
 </details>
 
-> 資料夾為瀏覽器下載目錄下的相對路徑。建議將 Tampermonkey 的 Download Mode 設為 Browser API，並允許所需的下載副檔名。
+> 資料夾為瀏覽器下載目錄下的相對路徑。未指定資料夾時，使用瀏覽器原生下載指定檔名；指定子資料夾時，須使用 Tampermonkey 的 Browser API 下載模式，並允許所需的下載副檔名。 未指定資料夾的 MP4／圖片會先取得完整媒體資料再交給瀏覽器儲存，大檔可能增加暫存空間用量及等待時間。若批次下載遭瀏覽器阻擋，請允許 X 網站自動下載多個檔案。
 
 ## 下載歷史
 
@@ -125,9 +125,9 @@
 | 移除紀錄 | 僅刪除該筆歷史，不刪除本機檔案。 |
 | 清除全部紀錄 | 清除所有下載歷史，不刪除本機檔案。 |
 
-已下載的媒體可以隨時再次下載或轉存，不需要先移除紀錄。同一媒體的相同格式再次保存成功後，會更新該筆紀錄。
+已下載的媒體可以隨時再次下載或轉存，不需要先移除紀錄。同一媒體的相同格式再次送出下載或由油猴回報完成後，會更新該筆紀錄。
 
-歷史紀錄只代表曾經成功下載，不代表檔案目前仍存在於本機。縮圖與重新下載仍依賴原始媒體是否可取得。
+瀏覽器原生下載只能確認已送出請求，無法確認實際落盤；油猴則依回呼記錄完成狀態。歷史顯示請求檔名，無法確認檔案目前仍存在。縮圖與重新下載仍依賴原始媒體是否可取得。
 
 ## 常見問題
 
@@ -155,7 +155,7 @@
 <details>
 <summary><strong>檔名或資料夾沒有按照設定保存？</strong></summary>
 
-請檢查 Tampermonkey 的 Browser API 下載模式、下載副檔名權限及瀏覽器下載設定。實際檔名、同名檔案處理及子資料夾建立方式仍受瀏覽器限制。
+若有指定子資料夾，請檢查 Tampermonkey 的 Browser API 下載模式及副檔名權限；也請確認瀏覽器下載設定、其他下載管理擴充功能及同名檔案。實際檔名、同名檔案處理及子資料夾建立方式仍受瀏覽器限制。
 
 </details>
 
