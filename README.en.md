@@ -4,7 +4,7 @@
 
 A one-click video and image downloader for X (Twitter), supporting original-size images, MP4 video downloads and GIF or animated WebP conversion.
 
-![Version](https://img.shields.io/badge/version-1.5.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.4-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **Free for personal use. No ads, tracking or third-party download sites.**
 
@@ -52,6 +52,8 @@ Options depend on the media in the post. Mixed-media posts can save both images 
 ### Interface language
 
 In Settings, choose **Auto / 自動**, **繁體中文** or **English** under Interface language. Auto uses your browser language (Chinese uses Traditional Chinese; other languages use English). Click Save settings and refresh X to apply the change to all controls and Tampermonkey commands. Existing settings and history are preserved.
+
+MP4 downloads display individual progress panels with received data size and a percentage when the total size is known. Cancel before the save request is submitted. Concurrent downloads have separate indicators; 100% means the source has been received, not that the file is saved to disk.
 
 ### GIF and animated WebP
 

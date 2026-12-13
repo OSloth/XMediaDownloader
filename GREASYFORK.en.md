@@ -28,6 +28,8 @@ Settings and Download history are available from the download menu or Tampermonk
 
 Choose Auto, Traditional Chinese (繁體中文) or English in Settings. Auto follows your browser language (Chinese uses Traditional Chinese; other languages use English). Save settings and refresh X to apply the language.
 
+MP4 downloads display individual progress panels with received data size and a percentage when the total size is known. Cancel before the save request is submitted. Concurrent downloads have separate indicators; 100% means the source has been received, not that the file is saved to disk.
+
 ## GIF and animated WebP
 
 - **MP4:** Original video quality and audio, with fast downloads.

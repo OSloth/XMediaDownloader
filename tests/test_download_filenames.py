@@ -5,7 +5,7 @@ src=(Path(__file__).resolve().parents[1] / 'XMediaDownloader.user.js').read_text
 # Expose only the actual closure functions for offline testing. Distributed script remains unchanged.
 needle='    installHooks();\n    if (document.readyState'
 assert src.count(needle)==1
-src=src.replace(needle,'''    window.testXMD = { trackedDownload, download, downloadNative, settings, historyKey, filename, redownloadHistory, records, videoIdentity, animationFormat, showHistory, validateTemplates };
+src=src.replace(needle,'''    window.testXMD = { trackedDownload, download, downloadNative, settings, historyKey, filename, redownloadHistory, records, videoIdentity, animationFormat, showHistory, validateTemplates, panel, startMediaProgress };
     return;
     installHooks();
     if (document.readyState''')
@@ -71,6 +71,36 @@ class TestDownloadFilenames(unittest.TestCase):
          assert result=='submitted' and d.value.suggested_filename=='測試_alice_02.png'
          assert Path(d.value.path()).read_bytes()==png
          print('PASS Unicode filename and index',flush=True)
+         # Controlled source callbacks exercise real UI and cancellation with independent jobs.
+         page.evaluate("""()=>{window.pendingSources=[];window.progressResults={};window.GM_xmlhttpRequest=o=>{const entry={o,aborted:false};pendingSources.push(entry);return {abort(){entry.aborted=true;}};};window.launchMP4=id=>{const x=testXMD,item={...videoItem,key:'video:'+id,url:'https://video.twimg.com/ext_tw_video/'+id+'/pu/vid/64x48/example.mp4'};const key=x.historyKey(item);x.trackedDownload(info,item,0,{...x.settings(),mediaOutput:'mp4'},key).then(v=>progressResults[id]=v,e=>progressResults[id]=e.message);return key;};}""")
+         keys=page.evaluate("()=>[launchMP4('124'),launchMP4('125'),launchMP4('126')]")
+         cards=page.locator('[data-xmd-media-format="MP4"]')
+         assert cards.count()==3
+         page.evaluate("()=>{pendingSources[0].o.onprogress({lengthComputable:true,loaded:1048576,total:2097152});pendingSources[1].o.onprogress({lengthComputable:false,loaded:1048576,total:0});}")
+         assert cards.nth(0).locator('progress').get_attribute('value')=='50'
+         assert cards.nth(1).locator('progress').get_attribute('value') is None
+         assert '1.0' in cards.nth(1).locator('[data-xmd-gif-status]').inner_text()
+         page.evaluate("()=>{window.progressDialog=testXMD.panel('Progress fixture');}")
+         assert page.locator('dialog[open] [data-xmd-progress-stack] [data-xmd-media-format="MP4"]').count()==3
+         page.evaluate('()=>progressDialog.close()')
+         page.wait_for_function("document.querySelector('[data-xmd-progress-stack]')?.parentNode===document.body")
+         cards.nth(0).locator('button').click()
+         page.wait_for_function("progressResults['124']!==undefined")
+         assert page.evaluate('k=>pendingSources[0].aborted&&!storage.has(k)',keys[0]) and cards.count()==2
+         page.evaluate('()=>pendingSources[1].o.onload({status:403,finalUrl:pendingSources[1].o.url})')
+         page.wait_for_function("pendingSources.length>=4 || progressResults['125']!==undefined")
+         page.evaluate("()=>{if(pendingSources.length>=4)pendingSources[3].o.onload({status:404,responseText:'{}'});}")
+         page.wait_for_function("progressResults['125']!==undefined")
+         assert page.evaluate('k=>!storage.has(k)',keys[1]) and cards.count()==1
+         with page.expect_download(timeout=30000) as d:
+          page.evaluate("""()=>{const o=pendingSources[2].o;const bytes=Uint8Array.from(atob(dataFixtures.mp4),c=>c.charCodeAt(0));o.onprogress({lengthComputable:true,loaded:bytes.length,total:bytes.length});o.onload({status:200,finalUrl:o.url,response:new Blob([bytes],{type:'video/mp4'})});}""")
+         assert d.value.suggested_filename=='alice_1234567890123456789_video_01.mp4'
+         assert Path(d.value.path()).read_bytes()==mp4
+         page.wait_for_function("progressResults['126']==='submitted'")
+         assert cards.count()==0 and page.locator('[data-xmd-progress-stack]').count()==0
+         print('PASS MP4 progress: known/unknown size, concurrency, modal relocation, cancellation, failure, download and cleanup',flush=True)
+         assert page.evaluate("""()=>{const a=testXMD.startMediaProgress('test.mp4','MP4'),b=testXMD.startMediaProgress('test.gif','GIF');const n=document.querySelectorAll('[data-xmd-gif-progress]').length;a.close();const remains=document.querySelector('[data-xmd-media-format=GIF]')!==null;b.close();return n===2&&remains&&!document.querySelector('[data-xmd-progress-stack]');}""")
+         print('PASS simultaneous MP4 and animation progress cleanup',flush=True)
          browser.close()
 
 if __name__ == "__main__":

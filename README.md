@@ -4,7 +4,7 @@
 
 一鍵下載 X（Twitter／推特）網頁版的原尺寸圖片及 MP4 影片，並支援 GIF 與動態 WebP 轉存。
 
-![Version](https://img.shields.io/badge/version-1.5.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.4-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **免費個人使用、無廣告、無追蹤，不需跳轉第三方下載網站。**
 
@@ -54,6 +54,8 @@
 ### 介面語言
 
 在「設定」的「介面語言 / Language」選擇自動、繁體中文或 English。自動模式依瀏覽器語言選擇（中文使用繁體中文，其餘使用英文）。儲存設定後重新整理 X，即可套用至介面及油猴選單。既有設定與歷史紀錄均會保留。
+
+MP4 下載會顯示獨立進度面板，包含已接收容量及可取得總大小時的百分比；可在送出儲存請求前取消。多支影片同時下載時各自顯示進度，100% 代表來源接收完成，不代表檔案已落盤。
 
 ### GIF 與動態 WebP
 
