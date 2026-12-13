@@ -5,7 +5,7 @@
 // @name:zh-CN         X Media Downloader - Twitter／推特视频、图片、GIF 一键下载
 // @name:ja            X Media Downloader - Twitter 動画・画像・GIF 保存
 // @namespace    urn:local:x-media-downloader
-// @version      1.5.4
+// @version      1.5.5
 // @description        一鍵下載 X／Twitter（推特）原尺寸圖片及可取得的最高畫質 MP4 影片，支援 GIF、動態 WebP 轉存、自訂檔名與資料夾及下載歷史。免費個人使用、無廣告、無第三方下載服務。
 // @description:en     Download original-size images and the highest available MP4 videos from X (Twitter). Convert videos to GIF or animated WebP, customize filenames and folders, and view download history. Free for personal use, ad-free, no third-party download services.
 // @description:zh-TW  一鍵下載 X／Twitter（推特）原尺寸圖片及可取得的最高畫質 MP4 影片，支援 GIF、動態 WebP 轉存、自訂檔名與資料夾及下載歷史。免費個人使用、無廣告、無第三方下載服務。
@@ -233,7 +233,7 @@ Copyright (c) 2026 懶斯
         return null;
     }
     function domMedia(root, info) {
-        const items = [], videos = [];
+        const items = [], videos = [], order = new Map();
         const own = e => e.closest(POST) === root || !e.closest(POST);
         for (const v of root.querySelectorAll('video')) {
             if (!own(v)) continue;
@@ -241,21 +241,31 @@ Copyright (c) 2026 懶斯
             const poster = v.poster || '';
             const gif = safeURL(poster, ['pbs.twimg.com'])?.pathname.match(/^\/tweet_video_thumb\/([\w-]+)(?:\.|$)/);
             const resolved = url || (gif ? 'https://video.twimg.com/tweet_video/' + gif[1] + '.mp4' : '');
-            if (resolved) items.push({ key: 'domvideo:' + resolved, type: gif ? 'gif' : 'video', url: resolved, ext: 'mp4', quality: 0, poster });
+            if (resolved) {
+                const item = { key: 'domvideo:' + resolved, type: gif ? 'gif' : 'video', url: resolved, ext: 'mp4', quality: 0, poster };
+                items.push(item); order.set(item.key, v);
+            }
             videos.push(poster);
         }
+        // 記錄 DOM 位置，混合媒體依顯示順序編號而非先圖後片。
         for (const img of root.querySelectorAll('img')) {
             if (!own(img) || img.closest(VIDEO)) continue;
             const a = img.closest('a[href*="/status/"]');
             const owner = a && postInfo(a.href);
             if (owner && owner.id !== info.id) continue;
             const p = photo(img.currentSrc || img.src);
-            if (p && !videos.some(v => photo(v)?.key === p.key)) items.push(p);
+            if (p && !videos.some(v => photo(v)?.key === p.key)) { items.push(p); if (!order.has(p.key)) order.set(p.key, img); }
             // GIF 尚未播放時有時只顯示縮圖。
             const gif = safeURL(img.currentSrc || img.src, ['pbs.twimg.com'])?.pathname.match(/^\/tweet_video_thumb\/([\w-]+)(?:\.|$)/);
-            if (gif) items.push({ key: 'domvideo:' + gif[1], type: 'gif', url: 'https://video.twimg.com/tweet_video/' + gif[1] + '.mp4', ext: 'mp4', quality: 0, poster:img.currentSrc || img.src });
+            if (gif) {
+                const item = { key: 'domvideo:' + gif[1], type: 'gif', url: 'https://video.twimg.com/tweet_video/' + gif[1] + '.mp4', ext: 'mp4', quality: 0, poster:img.currentSrc || img.src };
+                items.push(item); if (!order.has(item.key)) order.set(item.key, img);
+            }
         }
-        return mergeMedia(items);
+        return mergeMedia(items).sort((a,b) => {
+            const first = order.get(a.key), second = order.get(b.key);
+            return first === second ? 0 : first.compareDocumentPosition(second) & 4 ? -1 : 1;
+        });
     }
     function hasVideo(root) {
         return [...root.querySelectorAll(VIDEO + ', img[src*="video_thumb/"]')].some(e => !e.closest(POST) || e.closest(POST) === root);
@@ -342,6 +352,32 @@ Copyright (c) 2026 懶斯
         return match ? 'video:' + match[1] : path;
     }
 
+    // 每篇推文獨立編號；先保留 API 原始順序（含尚未解析網址的影片），
+    // 無 API 資料則採 DOM 順序。備援與併發完成先後不得改變已分配的序號。
+    function mediaPositions(api, dom, ready) {
+        const slots = new Map(), aliases = new Map();
+        let next = 0;
+        const resolvedKey = item => item.type === 'photo' || item.url ? videoIdentity(item) : unresolvedIdentity(item);
+        // API 的媒體 ID 可能不同於 CDN ID；只對已辨識的同一影片建立別名。
+        for (const item of [...api, ...ready]) {
+            const alias = item.type !== 'photo' && item.url ? unresolvedIdentity(item) : null;
+            if (alias) aliases.set(alias, resolvedKey(item));
+        }
+        const keyOf = item => aliases.get(resolvedKey(item)) || resolvedKey(item);
+        function reserve(item) {
+            const key = keyOf(item);
+            // 延遲取得的影片可能才帶有 CDN ID；只有已保留的精確別名可沿用位置。
+            const alias = item.type !== 'photo' && item.url ? unresolvedIdentity(item) : null;
+            if (!slots.has(key)) slots.set(key, alias && slots.has(alias) ? slots.get(alias) : next++);
+            return slots.get(key);
+        }
+        for (const item of api) reserve(item);
+        const accepted = new Set(ready.map(keyOf));
+        for (const item of dom) if (accepted.has(keyOf(item))) reserve(item);
+        for (const item of ready) reserve(item);
+        return { index: reserve };
+    }
+
     // 05. 本機設定及媒體紀錄。每個媒體獨立儲存，避免併發完成時覆蓋其他紀錄。
     // 不使用網站 localStorage；不同 X 帳號共用此油猴腳本的私人資料。
     const SETTINGS = 'xmd.settings.v1', HISTORY = 'xmd.history.v1.';
@@ -414,24 +450,30 @@ Copyright (c) 2026 懶斯
     // 油猴部分版本會忽略 GM_download 的 name，將 Blob 存成 UUID 檔名。
     // 無子資料夾時直接用瀏覽器的 blob URL + download 屬性指定檔名，不再經油猴儲存。
     // 此 API 無落盤回呼；只記錄已送出下載請求，不宣稱檔案已實際儲存。
+    let browserSaveTail = Promise.resolve();
     function downloadNative(blob, name) {
         if (!blob?.size) throw new Error(trUI('媒體資料為空', "Empty media data"));
         if (!name.includes('/')) {
-            const objectURL = URL.createObjectURL(blob);
-            const anchor = document.createElement('a');
-            anchor.dataset.xmdUi = '';
-            anchor.href = objectURL;
-            anchor.download = name;
-            anchor.style.display = 'none';
-            try {
-                (document.body || document.documentElement).append(anchor);
-                anchor.click();
-                return Promise.resolve({ name, confirmed: false });
-            } finally {
-                anchor.remove();
-                // 延後釋放，避免瀏覽器尚未接手下載時物件網址已失效。
-                setTimeout(() => URL.revokeObjectURL(objectURL), 60000);
-            }
+            // 錯開原生下載事件，避免同一時間多次 click 被瀏覽器合併或忽略。
+            const job = browserSaveTail.then(() => {
+                const objectURL = URL.createObjectURL(blob);
+                const anchor = document.createElement('a');
+                anchor.dataset.xmdUi = '';
+                anchor.href = objectURL;
+                anchor.download = name;
+                anchor.style.display = 'none';
+                try {
+                    (document.body || document.documentElement).append(anchor);
+                    anchor.click();
+                    return Promise.resolve({ name, confirmed: false });
+                } finally {
+                    anchor.remove();
+                    // 延後釋放，避免瀏覽器尚未接手下載時物件網址已失效。
+                    setTimeout(() => URL.revokeObjectURL(objectURL), 60000);
+                }
+            });
+            browserSaveTail = job.catch(() => {}).then(() => new Promise(resolve => setTimeout(resolve, 250)));
+            return job;
         }
         // HTML download 不支援相對資料夾；保留油猴 Browser API 路徑功能。
         // 同時設定 File.name 與 name，改善不同油猴版本的 Blob 檔名相容性。
@@ -1008,16 +1050,15 @@ Copyright (c) 2026 懶斯
         const jobs = [], submitted = [], seen = new Set();
         let success = 0, browserSubmitted = 0, failures = 0, skipped = 0, unrecorded = 0, cancelled = 0, downloadError = "";
         const cfg = { ...settings(), mediaOutput: mode === 'default' ? null : mode };
-        const positions = new Map();
+        let positions;
         function submit(items, limit = Infinity) {
             let count = 0;
             for (const item of items) {
                 if (count >= limit) break;
                 const key = videoIdentity(item);
-                if (!positions.has(key)) positions.set(key, positions.size);
                 if (seen.has(key)) continue;
                 seen.add(key); submitted.push(item); count++;
-                const index = positions.get(key);
+                const index = positions.index(item);
                 const recordKey = historyKey(item,animationFormat(item,cfg));
                 if (inFlight.has(recordKey)) { skipped++; continue; }
                 inFlight.add(recordKey);
@@ -1036,6 +1077,7 @@ Copyright (c) 2026 懶斯
             let local = resolveLocal(root, info, snapshots.get(root));
             if (local.missing) local = resolveLocal(root, info, fresh, savedVideoSources(info.id));
             timing.resolveMs = Math.round(now() - timing.start);
+            positions = mediaPositions(cache.get(info.id) || [], fresh.dom, local.items);
             submit(local.items);
             let missing = local.missing;
             if (missing) {
@@ -1056,14 +1098,18 @@ Copyright (c) 2026 懶斯
                         if (matched && !missing) {
                             // 以完整的備援影片集合替換缺失的快取項，避免同一影片因 ID 格式不同重複出現。
                             const previous = cache.get(info.id) || [];
-                            const combined = mergeMedia(previous.filter(m => m.type === 'photo'), fallback);
                             const unique = new Map();
-                            for (const m of [...previous.filter(m => m.type !== 'photo' && m.url), ...combined.filter(m => m.type !== 'photo' && m.url)]) {
+                            for (const m of [...previous, ...fallback]) {
+                                if (!m.url) continue;
                                 const key = videoIdentity(m);
                                 if (!unique.has(key) || unique.get(key).quality < m.quality) unique.set(key, m);
                             }
+                            // 保留首次分配的媒體順序，避免下次下載因備援快取更新而重新編號。
+                            const ordered = [...unique.values()];
+                            ordered.forEach(m => positions.index(m));
+                            ordered.sort((a,b) => positions.index(a)-positions.index(b));
                             cache.delete(info.id);
-                            put(info.id, [...combined.filter(m => m.type === 'photo'), ...unique.values()]);
+                            put(info.id, ordered);
                         }
                     }
                 } catch { /* 已開始的圖片/影片下載不受備援失敗影響。 */ }
@@ -1217,7 +1263,7 @@ Copyright (c) 2026 懶斯
         });
         function choose(input){target=input;targetButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String([file,folder][i]===input)));}
         file.addEventListener('focus',()=>choose(file)); folder.addEventListener('focus',()=>choose(folder)); choose(file);
-        const vars=[['user',trUI('作者帳號', "Author username"),'alice'],['tweet_id',trUI('推文 ID', "Post ID"),'123456789'],['type',trUI('媒體類型', "Media type"),'photo / video / gif'],['index',trUI('媒體序號（從 01 起）', "Media index (starting at 01)"),'01'],['media_id',trUI('媒體識別碼', "Media identifier"),'ABC'],['date',trUI('本機下載日期', "Local download date"),'2026-12-07'],['year',trUI('下載年份', "Download year"),'2026'],['month',trUI('下載月份', "Download month"),'12'],['day',trUI('下載日', "Download day"),'07']];
+        const vars=[['user',trUI('作者帳號', "Author username"),'alice'],['tweet_id',trUI('推文 ID', "Post ID"),'123456789'],['type',trUI('媒體類型', "Media type"),'photo / video / gif'],['index',trUI('同一推文的媒體序號（從 01 起）', "Media index within each post (starting at 01)"),'01 / 02 / 03'],['media_id',trUI('媒體識別碼', "Media identifier"),'ABC'],['date',trUI('本機下載日期', "Local download date"),'2026-12-07'],['year',trUI('下載年份', "Download year"),'2026'],['month',trUI('下載月份', "Download month"),'12'],['day',trUI('下載日', "Download day"),'07']];
         const table=element('table',null,guide); table.dataset.xmdVariables='';
         const head=element('thead',null,table), hr=element('tr',null,head);
         for(const title of [trUI('變數（點擊插入）', "Variable (click to insert)"),trUI('用途', "Meaning"),trUI('範例', "Example")])element('th',title,hr);
@@ -1227,7 +1273,7 @@ Copyright (c) 2026 懶斯
             element('td',desc,row);element('td',example,row);
             b.onclick=()=>{const start=target.selectionStart??target.value.length,end=target.selectionEnd??start,token=`{${key}}`;if(target.value.length-(end-start)+token.length>target.maxLength)return;target.setRangeText(token,start,end,'end');target.focus();refresh();};
         }
-        element('p',trUI('檔名範例：{user}_{tweet_id}_{index}；資料夾範例：X/{user}/{type}。日期是下載當日，不是發文日期；副檔名由程式附加。', "Filename example: {user}_{tweet_id}_{index}; folder example: X/{user}/{type}. Dates refer to the download date, not the post date. Extensions are added automatically."),guide);
+        element('p',trUI('檔名範例：{user}_{tweet_id}_{index}；資料夾範例：X/{user}/{type}。序號每篇推文從 01 開始，混合媒體共用序號；日期是下載當日，不是發文日期；副檔名由程式附加。', "Filename example: {user}_{tweet_id}_{index}; folder example: X/{user}/{type}. Indices restart at 01 for each post and are shared across media types. Dates refer to the download date, not the post date. Extensions are added automatically."),guide);
         element('p',trUI('未指定資料夾時使用瀏覽器原生檔名；子資料夾須使用油猴 Browser API 下載模式。瀏覽器仍可能調整檔名。', "Without a folder, filenames use browser-native downloads. Subfolders require Tampermonkey Browser API mode. Your browser may still adjust names."),d);
         element('p',trUI('已下載的媒體可隨時再次下載或轉存；僅防止同頁同一工作同時重複提交。', "Download or convert media again at any time. Only simultaneous duplicate jobs on the same page are prevented."),d);
         const gifLabel=element('label',trUI('影片下載選單優先格式', "Preferred video download menu format"),d), gifFormat=element('select',null,gifLabel);gifFormat.dataset.xmdField='gifFormat';
@@ -1246,7 +1292,7 @@ Copyright (c) 2026 懶斯
         element('p',trUI('每幀自適應色盤（最多 256 色），畫質與流暢度優於舊版固定色盤。較高解析度／幀率會增加轉換時間、檔案大小與記憶體使用；取樣幀率超過來源也不會創造新畫面。動態 WebP 採全彩、品質 92%，不受 GIF 的 256 色限制。兩種動畫格式均無音訊，保留原始畫質建議下載 MP4。未設來源大小、時長或總轉換時間上限；過大的檔案仍可能耗盡瀏覽器記憶體。需要支援 Blob 下載的 Tampermonkey。', "Higher resolution and frame rates increase conversion time, file size and memory use. Sampling above the source frame rate does not create new motion. GIF uses up to 256 colors per frame; animated WebP uses full color at 92% encoding quality. Neither format retains audio. Choose MP4 for original quality. There are no fixed source size or duration limits, but very large files may exhaust browser memory. Requires Tampermonkey with Blob download support."),d);
         const preview = element('p',null,d); preview.dataset.xmdPreview=''; preview.setAttribute('role','status');
         const values = () => ({file:file.value,folder:folder.value,gifFormat:gifFormat.value,gifWarn:gifWarn.checked,gifSide:gifSide.value,gifFPS:gifFPS.value,language:lang.value});
-        function refresh() { try { const c=values();validateTemplates(c);preview.textContent=trUI('預覽：', "Preview: ")+filename({user:'example',id:'123456789'},{type:'photo',key:'photo:ABC',ext:'jpg'},0,'jpg',c); } catch(e) { preview.textContent=e.message; } }
+        function refresh() { try { const c=values();validateTemplates(c);preview.textContent=trUI('預覽：', "Preview: ")+[0,1].map(i=>filename({user:'example',id:'123456789'},{type:'photo',key:'photo:'+['ABC','DEF'][i],ext:'jpg'},i,'jpg',c)).join(' · '); } catch(e) { preview.textContent=e.message; } }
         file.oninput=folder.oninput=refresh; refresh();
         const save=element('button',trUI('儲存設定', "Save settings"),d); save.dataset.xmdSave=''; save.onclick=()=>{try {const c=values();validateTemplates(c);GM_setValue(SETTINGS,c);d.close();toast(resolveLanguage(c.language)!==uiLanguage?trUI('語言已儲存，請重新整理 X 套用。','Language saved. Refresh X to apply.'):trUI('設定已儲存', "Settings saved"));}catch(e){preview.textContent=e.message;}};
         const reset=element('button',trUI('恢復預設', "Restore defaults"),d); reset.onclick=()=>{file.value=defaults.file;folder.value=defaults.folder;gifFormat.value=defaults.gifFormat;gifWarn.checked=defaults.gifWarn;gifSide.value=defaults.gifSide;gifFPS.value=defaults.gifFPS;lang.value=defaults.language;refresh();};
@@ -1442,7 +1488,7 @@ Copyright (c) 2026 懶斯
         // 只顯示計數，不包含推文、媒體網址或登入資料。
         const { start, ...last } = perf.last || {};
         const metrics = { ...counts, nativeButtons: document.querySelectorAll('[data-xmd-placement="native"]').length, queued: queue.length, active: perf.active, peak: perf.peak, ...last };
-        alert('X Media Downloader 1.5.4\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
+        alert('X Media Downloader 1.5.5\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
     });
     }
 })();

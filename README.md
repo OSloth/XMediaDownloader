@@ -4,7 +4,7 @@
 
 一鍵下載 X（Twitter／推特）網頁版的原尺寸圖片及 MP4 影片，並支援 GIF 與動態 WebP 轉存。
 
-![Version](https://img.shields.io/badge/version-1.5.4-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.5-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **免費個人使用、無廣告、無追蹤，不需跳轉第三方下載網站。**
 
@@ -103,7 +103,7 @@ MP4 下載會顯示獨立進度面板，包含已接收容量及可取得總大�
 | `{tweet_id}` | 推文 ID |
 | `{media_id}` | 媒體識別碼 |
 | `{type}` | 來源媒體類型（photo / video / gif） |
-| `{index}` | 媒體序號（從 01 開始） |
+| `{index}` | 同一推文內的媒體序號（01、02、03…，圖片與影片共用序號；不同推文重新從 01 起） |
 | `{date}` | 下載日期（YYYY-MM-DD） |
 | `{year}` | 下載年份 |
 | `{month}` | 下載月份 |
@@ -114,6 +114,8 @@ MP4 下載會顯示獨立進度面板，包含已接收容量及可取得總大�
 </details>
 
 > 資料夾為瀏覽器下載目錄下的相對路徑。未指定資料夾時，使用瀏覽器原生下載指定檔名；指定子資料夾時，須使用 Tampermonkey 的 Browser API 下載模式，並允許所需的下載副檔名。 未指定資料夾的 MP4／圖片會先取得完整媒體資料再交給瀏覽器儲存，大檔可能增加暫存空間用量及等待時間。若批次下載遭瀏覽器阻擋，請允許 X 網站自動下載多個檔案。
+
+同一推文含多個媒體時，瀏覽器下載請求會短暫錯開送出；若瀏覽器詢問是否允許多個檔案自動下載，請依需要允許。瀏覽器仍可能限制多檔下載。
 
 ## 下載歷史
 

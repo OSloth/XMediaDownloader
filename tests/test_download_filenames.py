@@ -5,7 +5,7 @@ src=(Path(__file__).resolve().parents[1] / 'XMediaDownloader.user.js').read_text
 # Expose only the actual closure functions for offline testing. Distributed script remains unchanged.
 needle='    installHooks();\n    if (document.readyState'
 assert src.count(needle)==1
-src=src.replace(needle,'''    window.testXMD = { trackedDownload, download, downloadNative, settings, historyKey, filename, redownloadHistory, records, videoIdentity, animationFormat, showHistory, validateTemplates, panel, startMediaProgress };
+src=src.replace(needle,'''    window.testXMD = { trackedDownload, download, downloadNative, settings, historyKey, filename, redownloadHistory, records, videoIdentity, animationFormat, showHistory, validateTemplates, panel, startMediaProgress, mediaPositions, handleDownload, domMedia, put, showSettings };
     return;
     installHooks();
     if (document.readyState''')
@@ -71,6 +71,50 @@ class TestDownloadFilenames(unittest.TestCase):
          assert result=='submitted' and d.value.suggested_filename=='測試_alice_02.png'
          assert Path(d.value.path()).read_bytes()==png
          print('PASS Unicode filename and index',flush=True)
+         # Exercise the actual post download handler, not just filename() with a supplied index.
+         page.route('https://pbs.twimg.com/**',lambda route:route.abort())
+         page.route('https://video.twimg.com/**',lambda route:route.abort())
+         page.evaluate("""()=>{window.indexFixture=(id,media,api=true)=>{const x=testXMD;const root=document.createElement('article');root.dataset.testid='tweet';root.innerHTML='<a href="https://x.com/alice/status/'+id+'"><time>now</time></a><button><svg><path/></svg></button>';document.body.append(root);const info={user:'alice',id};if(api)x.put(id,media);else for(const m of media){const node=document.createElement(m.type==='photo'?'img':'video');node.src=m.url;root.append(node);}return {root,info,button:root.querySelector('button')};};window.indexPhoto=id=>({...photoItem,key:'photo:'+id,url:'https://pbs.twimg.com/media/'+id+'?format=png&name=orig',quality:0});window.indexVideo=id=>({...videoItem,key:'video:'+id,url:'https://video.twimg.com/ext_tw_video/'+id+'/pu/vid/64x48/example.mp4'});}""")
+         def post_names(post_id,media,expected,api=True,mode="mp4"):
+          downloads=[]
+          callback=lambda d:downloads.append(d)
+          page.on('download',callback)
+          try:
+           page.evaluate("""async ({id,media,api,mode})=>{const {root,info,button}=indexFixture(id,media,api);await testXMD.handleDownload(root,info,button,mode);root.remove();}""",{'id':post_id,'media':media,'api':api,'mode':mode})
+           for _ in range(50):
+            if len(downloads)>=len(expected):break
+            page.wait_for_timeout(100)
+           actual=sorted(d.suggested_filename for d in downloads)
+           assert actual==sorted(expected),(actual,expected)
+           saved=page.evaluate('id=>testXMD.records().filter(r=>r.tweetId===id).map(r=>r.name)',post_id)
+           assert sorted(saved)==sorted(expected),(saved,expected)
+           for d in downloads: assert Path(d.path()).stat().st_size>0
+          finally:page.remove_listener('download',callback)
+         photos=page.evaluate("()=>['P1','P2','P3','P4'].map(indexPhoto)")
+         post_names('10001',photos,[f'alice_10001_photo_{i:02}.png' for i in range(1,5)])
+         mixed=page.evaluate("()=>[indexVideo('901'),indexPhoto('M1'),indexVideo('902'),indexPhoto('M2')]")
+         post_names('10002',mixed,['alice_10002_video_01.mp4','alice_10002_photo_02.png','alice_10002_video_03.mp4','alice_10002_photo_04.png'])
+         dom=page.evaluate("()=>[indexVideo('903'),indexPhoto('D1'),indexPhoto('D2')]")
+         post_names('10003',dom,['alice_10003_video_01.mp4','alice_10003_photo_02.png','alice_10003_photo_03.png'],False)
+         post_names('10004',page.evaluate("()=>[indexPhoto('S1')]"),['alice_10004_photo_01.png'])
+         # A missing first video reserves 01; a late fallback and duplicate bitrate keep their slots.
+         assert page.evaluate("""()=>{const x=testXMD,v=indexVideo('904'),p=indexPhoto('L1'),v2=indexVideo('905');const missing={...v,url:''};const slots=x.mediaPositions([missing,p,v2],[],[p,v2]);return slots.index(p)===1&&slots.index(v2)===2&&slots.index(v)===0&&slots.index({...v,url:v.url.replace('64x48','128x96')})===0;}""")
+         # Real late-source fallback through the post handler, including a second download after cache update.
+         page.evaluate("""()=>{window.originalIndexRequest=GM_xmlhttpRequest;window.GM_xmlhttpRequest=o=>{if(!o.url.includes('cdn.syndication.twimg.com'))return originalIndexRequest(o);const mediaDetails=['906','907'].map(id=>({type:'video',id_str:id,video_info:{variants:[{url:indexVideo(id).url,bitrate:1}]}}));setTimeout(()=>o.onload({status:200,response:{id_str:'10005',mediaDetails}}),50);return {abort(){}};};}""")
+         delayed=page.evaluate("()=>[{...indexVideo('906'),url:''},indexPhoto('L2'),indexVideo('907')]")
+         post_names('10005',delayed,['alice_10005_video_01.mp4','alice_10005_photo_02.png','alice_10005_video_03.mp4'])
+         # No new API data: use the cache enriched by the first fallback.
+         post_names('10005',[],['alice_10005_video_01.mp4','alice_10005_photo_02.png','alice_10005_video_03.mp4'])
+         page.evaluate('()=>{GM_xmlhttpRequest=originalIndexRequest;}')
+         for j,fmt in enumerate(['gif','webp']):
+          mid=str(910+j);pid=str(10006+j)
+          media=page.evaluate('id=>[indexPhoto("F"+id),indexVideo(id)]',mid)
+          post_names(pid,media,[f'alice_{pid}_photo_01.png',f'alice_{pid}_video_02.{fmt}'],mode=fmt)
+         # History redownload retains the original 03 index.
+         with page.expect_download(timeout=30000) as d:
+          result=page.evaluate("""async()=>{const x=testXMD,r=x.records().find(r=>r.name==='alice_10002_video_03.mp4');return x.redownloadHistory(r);}""")
+         assert result=='submitted' and d.value.suggested_filename=='alice_10002_video_03.mp4'
+         print('PASS post media indices: four photos, API mixed order, DOM mixed order, reset per post, missing slot, delayed fallback/cache, GIF/WebP, repeat download',flush=True)
          # Controlled source callbacks exercise real UI and cancellation with independent jobs.
          page.evaluate("""()=>{window.pendingSources=[];window.progressResults={};window.GM_xmlhttpRequest=o=>{const entry={o,aborted:false};pendingSources.push(entry);return {abort(){entry.aborted=true;}};};window.launchMP4=id=>{const x=testXMD,item={...videoItem,key:'video:'+id,url:'https://video.twimg.com/ext_tw_video/'+id+'/pu/vid/64x48/example.mp4'};const key=x.historyKey(item);x.trackedDownload(info,item,0,{...x.settings(),mediaOutput:'mp4'},key).then(v=>progressResults[id]=v,e=>progressResults[id]=e.message);return key;};}""")
          keys=page.evaluate("()=>[launchMP4('124'),launchMP4('125'),launchMP4('126')]")

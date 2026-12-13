@@ -58,9 +58,11 @@ Folder examples:
 - `X/{user}/{type}` — by author and type.
 - `X/{year}/{month}/{user}` — by year, month and author.
 
-Leave the folder template blank to save directly to the download directory. The naming guide in Settings lets you insert variables and preview paths. Available variables are `{user}`, `{tweet_id}`, `{media_id}`, `{type}`, `{index}`, `{date}`, `{year}`, `{month}` and `{day}`. Dates refer to the download date.
+Leave the folder template blank to save directly to the download directory. The naming guide in Settings lets you insert variables and preview paths. Available variables are `{user}`, `{tweet_id}`, `{media_id}`, `{type}`, `{index}`, `{date}`, `{year}`, `{month}` and `{day}`. Media indices start at 01 for each post, following the media order across images and videos. Dates refer to the download date.
 
 Without a folder, the browser-native download requests the configured filename. For subfolders, use Tampermonkey's Browser API download mode and allow the required file extensions. Folders are relative to your browser download directory. MP4 and image downloads obtain the full media data before handing it to the browser; large files may need more temporary storage and time. If batch downloads are blocked, allow automatic multiple downloads for X in your browser.
+
+For posts containing multiple media files, browser download requests are briefly spaced apart. If your browser asks whether to allow multiple automatic downloads, allow them as needed. Browser restrictions may still apply.
 
 ## Download history
 

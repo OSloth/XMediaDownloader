@@ -4,7 +4,7 @@
 
 A one-click video and image downloader for X (Twitter), supporting original-size images, MP4 video downloads and GIF or animated WebP conversion.
 
-![Version](https://img.shields.io/badge/version-1.5.4-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.5-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **Free for personal use. No ads, tracking or third-party download sites.**
 
@@ -99,7 +99,7 @@ Default filename: `{user}_{tweet_id}_{type}_{index}`. The extension is added aut
 | `{tweet_id}` | Post ID |
 | `{media_id}` | Media identifier |
 | `{type}` | Source media type (photo / video / gif) |
-| `{index}` | Media index (starting at 01) |
+| `{index}` | Media index within each post (01, 02, 03…; shared across media types; resets for each post) |
 | `{date}` | Download date (YYYY-MM-DD) |
 | `{year}` | Download year |
 | `{month}` | Download month |
@@ -110,6 +110,8 @@ Date variables refer to the download date, not the post date.
 </details>
 
 > Folder paths are relative to the browser download directory. Without a folder, the browser-native download requests the configured filename. For subfolders, use Tampermonkey's Browser API download mode and allow the required file extensions. MP4 and image downloads obtain the full media data before handing it to the browser; large files may need more temporary storage and time. If batch downloads are blocked, allow automatic multiple downloads for X in your browser.
+
+For posts containing multiple media files, browser download requests are briefly spaced apart. If your browser asks whether to allow multiple automatic downloads, allow them as needed. Browser restrictions may still apply.
 
 ## Download history
 
