@@ -5,7 +5,7 @@
 // @name:zh-CN         X Media Downloader - Twitter／推特视频、图片、GIF 一键下载
 // @name:ja            X Media Downloader - Twitter 動画・画像・GIF 保存
 // @namespace    urn:local:x-media-downloader
-// @version      1.5.3
+// @version      1.5.4
 // @description        一鍵下載 X／Twitter（推特）原尺寸圖片及可取得的最高畫質 MP4 影片，支援 GIF、動態 WebP 轉存、自訂檔名與資料夾及下載歷史。免費個人使用、無廣告、無第三方下載服務。
 // @description:en     Download original-size images and the highest available MP4 videos from X (Twitter). Convert videos to GIF or animated WebP, customize filenames and folders, and view download history. Free for personal use, ad-free, no third-party download services.
 // @description:zh-TW  一鍵下載 X／Twitter（推特）原尺寸圖片及可取得的最高畫質 MP4 影片，支援 GIF、動態 WebP 轉存、自訂檔名與資料夾及下載歷史。免費個人使用、無廣告、無第三方下載服務。
@@ -1442,7 +1442,7 @@ Copyright (c) 2026 懶斯
         // 只顯示計數，不包含推文、媒體網址或登入資料。
         const { start, ...last } = perf.last || {};
         const metrics = { ...counts, nativeButtons: document.querySelectorAll('[data-xmd-placement="native"]').length, queued: queue.length, active: perf.active, peak: perf.peak, ...last };
-        alert('X Media Downloader 1.5.3\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
+        alert('X Media Downloader 1.5.4\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
     });
     }
 })();

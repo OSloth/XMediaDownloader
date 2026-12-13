@@ -4,7 +4,7 @@
 
 A one-click video and image downloader for X (Twitter), supporting original-size images, MP4 video downloads and GIF or animated WebP conversion.
 
-![Version](https://img.shields.io/badge/version-1.5.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.4-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **Free for personal use. No ads, tracking or third-party download sites.**
 

@@ -4,7 +4,7 @@
 
 一鍵下載 X（Twitter／推特）網頁版的原尺寸圖片及 MP4 影片，並支援 GIF 與動態 WebP 轉存。
 
-![Version](https://img.shields.io/badge/version-1.5.3-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
+![Version](https://img.shields.io/badge/version-1.5.4-1d9bf0) ![Tampermonkey](https://img.shields.io/badge/Tampermonkey-supported-00485b) ![License](https://img.shields.io/badge/license-Personal%20Use-orange)
 
 **免費個人使用、無廣告、無追蹤，不需跳轉第三方下載網站。**
 
