@@ -1,10 +1,16 @@
 // ==UserScript==
 // @name         X Media Downloader
-// @name:en      X Media Downloader
+// @name:en            X Media Downloader - Twitter Video, Image & GIF Downloader
+// @name:zh-TW         X Media Downloader - Twitter／推特影片、圖片、GIF 一鍵下載
+// @name:zh-CN         X Media Downloader - Twitter／推特视频、图片、GIF 一键下载
+// @name:ja            X Media Downloader - Twitter 動画・画像・GIF 保存
 // @namespace    urn:local:x-media-downloader
-// @version      1.5.1
-// @description  一鍵下載 X/Twitter 原尺寸圖片、影片、GIF 與動態 WebP；無廣告、無第三方下載服務。
-// @description:en Download original images and videos from X/Twitter, or convert videos to GIF and animated WebP. No ads or third-party download services.
+// @version      1.5.2
+// @description        一鍵下載 X／Twitter（推特）原尺寸圖片及可取得的最高畫質 MP4 影片，支援 GIF、動態 WebP 轉存、自訂檔名與資料夾及下載歷史。免費個人使用、無廣告、無第三方下載服務。
+// @description:en     Download original-size images and the highest available MP4 videos from X (Twitter). Convert videos to GIF or animated WebP, customize filenames and folders, and view download history. Free for personal use, ad-free, no third-party download services.
+// @description:zh-TW  一鍵下載 X／Twitter（推特）原尺寸圖片及可取得的最高畫質 MP4 影片，支援 GIF、動態 WebP 轉存、自訂檔名與資料夾及下載歷史。免費個人使用、無廣告、無第三方下載服務。
+// @description:zh-CN  一键下载 X／Twitter（推特）原始尺寸图片及可获取的最高画质 MP4 视频，支持 GIF、动态 WebP 转换、自定义文件名与文件夹及下载历史。免费个人使用、无广告、无第三方下载服务。
+// @description:ja     X（Twitter）のオリジナル画像と取得可能な最高画質のMP4動画を保存。GIF・アニメーションWebP変換、ファイル名・フォルダーのカスタマイズ、ダウンロード履歴に対応。個人利用無料・広告なし・外部ダウンロードサービス不要。
 // @author       懶斯
 // @homepageURL  https://github.com/OSloth/XMediaDownloader
 // @supportURL   https://github.com/OSloth/XMediaDownloader/issues
@@ -1383,7 +1389,7 @@ Copyright (c) 2026 懶斯
         // 只顯示計數，不包含推文、媒體網址或登入資料。
         const { start, ...last } = perf.last || {};
         const metrics = { ...counts, nativeButtons: document.querySelectorAll('[data-xmd-placement="native"]').length, queued: queue.length, active: perf.active, peak: perf.peak, ...last };
-        alert('X Media Downloader 1.5.1\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
+        alert('X Media Downloader 1.5.2\n' + Object.entries(metrics).map(([k, v]) => `${k}: ${v ?? 'N/A'}`).join('\n'));
     });
     }
 })();

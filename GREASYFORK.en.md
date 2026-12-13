@@ -1,4 +1,4 @@
-Download original-size images, MP4 videos, GIFs and animated WebP files from X (Twitter).
+A one-click video and image downloader for X (Twitter), supporting original-size images, MP4 video downloads and GIF or animated WebP conversion.
 
 **Free for personal use. No ads, tracking or third-party download sites.**
 
